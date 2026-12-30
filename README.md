@@ -2,13 +2,29 @@
 
 A short, hands-on icy survival game for the browser and the iPhone Home screen. One thumb, three mini-games, one camp to keep alive until dawn.
 
-Version 1.2 adds a **snow road trip** beside the camp (a rescue drive with cargo, hazards and warming stations), **three camp upgrades**, and a **mock store and ad interface**. The store and the ads are a demo only: mock items, mock prices, mock ad panel, local state, no real money.
+Version 1.3 makes the **snow rescue** the default experience: the game opens straight into playable action on one continuous snow map. You drive a plow with tap or drag, it clears a persistent trail, you load people and resource crates by driving close, drive back to camp to unload and warm them, build a camp heater after three crates arrive, and get all six people to safety before the timer ends. The camp hub (camp emergency, snow road trip, camp upgrades, mock store and mock ads) sits behind the ☰ menu. The store and the ads are a demo only: mock items, mock prices, mock ad panel, local state, no real money.
+
+Version 1.2 added the **snow road trip** beside the camp, **three camp upgrades** and the **mock store and ad interface**. Both the road trip and the camp emergency are still in the game, behind the ☰ menu on the rescue screen.
 
 No backend, no accounts, no network calls during play. Plain HTML, CSS and JavaScript. Works on an iPhone in portrait and on a desktop with mouse and keyboard. It installs as a full-screen web app (home screen icon, no browser bars) and plays with no network after the first visit.
 
 > **Note for the real iOS app:** the mock ads and the mock store in this version are a design prototype only. The real iOS version must sell digital items (camp skins, alternate vehicles, ad removal, any paid ad-free option) through **Apple in-app purchase** (StoreKit), as the App Store rules require. It must also use a real, consent-managed ad SDK for any real ads. This prototype has neither.
 
-## How to play
+## How to play: snow rescue (the default screen)
+
+The game opens on the rescue map with the timer held. Nothing moves and the timer does not tick until your first input.
+
+- **Drive:** tap or drag anywhere on the snow to drive toward that point (one thumb). Keyboard: arrows or WASD.
+- **Trail:** the plow clears the snow around it. The cleared trail stays for the whole run and is a little faster (12%).
+- **People:** drive close to a waiting person (pulsing ring, warmth bar above the head) to load them. The plow carries two people at a time. Waiting people get colder; at zero warmth they freeze (ice block) and cannot be rescued.
+- **Camp:** drive back into the camp circle to unload. People walk to a seat by the fire and warm up again. Everyone already safe stays safe.
+- **Crates:** drive over a resource crate (wood, food, medicine) to load it (two at a time) and bring it to camp. The third delivered crate builds the **camp heater**; rescued people then warm up 1.5 times faster.
+- **Win:** all six people are safe before the 150 s storm timer ends. Score = 100 per person + 25 per crate + 150 for the heater + a time bonus (up to 60). The reward is the delivered crates plus a small bonus (+2 wood, +1 food) and goes to the camp supplies.
+- **Loss:** the timer runs out. No reward; people already saved stay saved. The result screen shows the score, the reward and the mock purchase state.
+- **Camera:** follows the plow. Trees and rocks are sorted by depth, so they hide what is behind them. People, crates, the fire, the heater, the plow blade spray and the snow all move.
+- **☰ menu:** pauses the rescue and opens the camp hub: **Resume rescue**, **Start camp emergency**, **Store (demo)**, **Snow road trip**, supplies, the three upgrades and the rewarded demo ad.
+
+## Camp emergency (behind the ☰ menu)
 
 Keep the **fire** (🔥) and the **crew's warmth** (🧣) above zero and survive as many nights as you can. Each night is three 15-second tasks:
 
@@ -29,13 +45,13 @@ Rules in one breath:
 
 Keyboard: `Enter` starts or restarts, `Space` swaps the task. Mouse clicks do everything a tap does.
 
-The bottom right corner shows the version and the mode: `v1.2.0 · App` when the game runs from the Home screen (or a native shell), `v1.2.0 · Browser` in a normal browser tab.
+The bottom right corner shows the version and the mode: `v1.3.0 · App` when the game runs from the Home screen (or a native shell), `v1.3.0 · Browser` in a normal browser tab.
 
 ## Camp hub, snow road trip and upgrades
 
-The **Start night** button is the main play: the camp emergency (chop, fish, rescue) is unchanged. A full camp-emergency run earns supplies: wood, food and medicine.
+The camp emergency (chop, fish, rescue) is unchanged and stays fully playable from the ☰ menu (**Start camp emergency**). A full camp-emergency run earns supplies: wood, food and medicine.
 
-**Snow road trip** (one tap from the camp hub, then one tap back):
+**Snow road trip** (from the ☰ menu camp hub, then back to the menu):
 
 - A snowy road runs from the camp (dist 0) to a rescue site (dist 260) and back. Two warming tents stand at dist 90 and dist 176.
 - **Outbound:** steer past 3 snow drifts. At the site the vehicle stops for 1.2 s and loads survivors (one per bed level) and cargo (wood 3, food 2, medicine 1, capped by storage slots).
@@ -58,8 +74,8 @@ The upgrades never change the camp-emergency rules or tuning (`CFG`), and the co
 ## Store, mock ads and run summary (demo only)
 
 - **Store (demo)** on the camp hub: camp skins (Ember default, Aurora, Polar), alternate vehicles (Snowcat default, Husky sled, Ice crawler) and a one-time Remove ads item. Every price is a mock number, every row says demo, and buying only changes local state. Cosmetics change colours and the drawn vehicle; they never change game numbers.
-- **Rewarded ad button** (optional, player taps it): on the camp hub and on the trip result it gives bonus supplies (+3 wood, +2 food, +1 medicine). On the game-over run summary it gives one extra rescue attempt: the same night restarts with full fire, warmth and crew, and the night score is kept. A **mock ad panel** shows a 5-second countdown, then the close button works.
-- **Ad slot:** a mock banner that shows **only between completed runs** (the run-summary screen after a camp emergency, and the trip-result screen after a trip) and never during play or an active emergency. The rule lives in `monetize.js` (`adSlotAllowed`, `rewardedAdAllowed`) and the shell checks it before any ad panel opens. A hard test fails if an ad could show mid-run or during an emergency.
+- **Rewarded ad button** (optional, player taps it): on the camp hub and on the trip result it gives bonus supplies (+3 wood, +2 food, +1 medicine). On the rescue result it gives one extra rescue attempt: +45 s on the timer and frozen people thaw back to waiting; everyone already safe stays safe. On the camp-emergency run summary it gives one extra rescue attempt: the same night restarts with full fire, warmth and crew, and the night score is kept. A **mock ad panel** shows a 5-second countdown, then the close button works.
+- **Ad slot:** a mock banner that shows **only between completed runs** (the rescue-result screen, the trip-result screen and the run summary after a camp emergency) and never during play or an active rescue run, trip or emergency. The rule lives in `monetize.js` (`adSlotAllowed`, `rewardedAdAllowed`) and the shell checks it before any ad panel opens. A hard test fails if an ad could show mid-run, mid-trip or mid-rescue.
 - **Run summary:** the game-over screen shows the nights survived, the run reward, the mock purchase state, the rewarded-ad button and the ad slot.
 - **Remove ads (demo):** turns off the ad slot and the rewarded ad buttons.
 - **No network, no real ad network, no payment service, no spending.** There are no third-party scripts and no requests. Ads and purchases change local state only.
@@ -81,7 +97,7 @@ The first visit in Safari shows a short hint with these steps (Share, then Add t
 - Cached files are stored without `content-encoding` / `content-length` / `vary`. A compressed host (Cloudflare sends zstd or gzip) hands the worker an already decoded body with the compression header still on it. Stored as is, the browser would decode the body a second time when the worker returns the page and the reload would fail. `tests/pwa.test.js` guards this.
 - When a new version is deployed, the new worker downloads in the background and waits. The game shows a note: **Update ready**. The new version starts on the next launch (close the app and open it again). Tapping the note reloads at once.
 - The note never reloads the page by itself, so a run is never lost.
-- After you change anything in `public/`, run `npm run stamp`. It writes a fingerprint of the files into `sw.js`, so every device sees that a new version is ready. `tests/pwa.test.js` fails when the fingerprint or the file list is out of date. Bump `APP_VERSION` (`public/src/version.js`) and `VERSION` (`public/sw.js`) for a new release. (v1.2.0: 22 shell files.)
+- After you change anything in `public/`, run `npm run stamp`. It writes a fingerprint of the files into `sw.js`, so every device sees that a new version is ready. `tests/pwa.test.js` fails when the fingerprint or the file list is out of date. Bump `APP_VERSION` (`public/src/version.js`) and `VERSION` (`public/sw.js`) for a new release. (v1.3.0: 25 shell files.)
 
 ## Run it locally
 
@@ -109,7 +125,10 @@ public/                 the game (everything here is deployed)
   src/session.js        run flow: title -> banner -> play -> dawn -> ... -> over
   src/camp.js           camp supplies, three upgrades, run reward, trip slots (pure)
   src/expedition.js     snow road trip rules: road, hazards, cargo weight, freeze, score (pure)
+  src/rescue.js         snow rescue rules: map, plow, snow trail grid, people, crates, camp, heater, timer (pure)
   src/monetize.js       mock store, mock ad panel, ad-placement rules, run summary (pure)
+  src/rescue-render.js  2.5D canvas drawing for the rescue map: camera, trail, depth, occlusion, animation
+  src/rescue-shell.js   browser shell for the rescue screen: canvas fit, tap/drag input, HUD, result panel
   src/trip-render.js    canvas drawing for the snow road trip
   src/version.js        APP_NAME and APP_VERSION (shown in the game, matches sw.js)
   src/pwa.js            browser glue: app/browser mode, Home screen hint, service worker, update note
@@ -135,12 +154,12 @@ Nothing in the game has to be rewritten for a native wrapper. A wrapper (for exa
 - **Storage:** `src/storage.js` uses `localStorage`, which WKWebView supports. Best score, sound setting, the hint flag, camp progress and the mock store state carry over as they are.
 - **Store and ads:** the mock store, the mock ad panel and the mock ad slot are demo interfaces. The real iOS version must use Apple in-app purchase (StoreKit) for every digital item and a real consent-managed ad SDK for real ads.
 - **Sound:** `src/audio.js` uses WebAudio and starts after a tap, so no audio permission work is needed on iOS.
-- **Game logic:** `rules.js`, `minigames.js`, `session.js`, `camp.js`, `expedition.js`, `monetize.js` and `version.js` are plain JavaScript with no DOM, no storage and no timers. They can also run in a native JS runtime or in tests outside the browser. The browser parts (`main.js`, `render.js`, `trip-render.js`, `pwa.js`, `audio.js`, `storage.js`) are kept apart from them; `tests/pwa.test.js` checks that the logic modules never import the browser modules.
+- **Game logic:** `rules.js`, `minigames.js`, `session.js`, `camp.js`, `expedition.js`, `rescue.js`, `monetize.js` and `version.js` are plain JavaScript with no DOM, no storage and no timers. They can also run in a native JS runtime or in tests outside the browser. The browser parts (`main.js`, `render.js`, `trip-render.js`, `rescue-render.js`, `rescue-shell.js`, `pwa.js`, `audio.js`, `storage.js`) are kept apart from them; `tests/pwa.test.js` checks that the logic modules never import the browser modules.
 - **Not included yet:** haptics, App Store assets (screenshots, privacy answers), push or analytics. The app collects no data and makes no network calls during play, so the App Store privacy answer is "no data collected".
 
 ## Tests
 
-`npm test` runs 126 tests with Node's built-in test runner:
+`npm test` runs 141 tests with Node's built-in test runner:
 
 - `tests/rules.test.js` – fire decay, warmth thresholds, caps, crew loss, fail states, night ramp, night plans, scoring.
 - `tests/minigames.test.js` – chop spawn/hit/miss, fish gate/catch/spook/anti-spam, rescue dig/cooldown/freeze limit.
@@ -148,8 +167,9 @@ Nothing in the game has to be rewritten for a native wrapper. A wrapper (for exa
 - `tests/storage.test.js` – best score save/load, bad values, sound toggle, Home screen hint flag, camp progress and mock store state round-trip, broken JSON, blocked storage.
 - `tests/camp.test.js` – supplies, the three upgrades, costs and caps, that upgrades touch trip numbers only (all `CFG` numbers unchanged), run reward.
 - `tests/expedition.test.js` – trip layout, steering and speed, cargo weight, drift/slide/stalled-car penalties, site loading, freeze bars and warming stations, loss and rescue, seeded bot drives.
-- `tests/monetize.test.js` – **hard ad rules** (no ad mid-run or during an emergency, slot only between runs), mock ad countdown and close, store items and demo text, **core survival playable with all purchases off**, **mock purchases unlock no survival advantage**, extra-attempt revive, run summary, no network.
-- `tests/pwa.test.js` – manifest fields, icon files and their real pixel sizes, iOS meta tags, full-screen CSS fixes, service worker file list / version / fingerprint / handlers, game-logic purity, and the mode / hint decisions for iPhone Safari.
+- `tests/rescue.test.js` – rescue loop: timer held before the first input, tap target and keyboard drive, **trail creation** and persistence, **person pickup** and capacity, **camp delivery** with warming and the walk to the fire, **crate delivery**, **heater built on the third crate** (once, and faster warming), **six-person win** in a scripted full run, **timeout loss** (also with partial progress), and the extra attempt (thaws frozen people, keeps saved people, refused after a win).
+- `tests/monetize.test.js` – **hard ad rules** (no ad mid-run, during an emergency, during a trip or during a rescue run; the slot only between runs), mock ad countdown and close, store items and demo text, **core survival playable with all purchases off**, **mock purchases unlock no survival advantage**, extra-attempt revive, run summary, no network.
+- `tests/pwa.test.js` – manifest fields, icon files and their real pixel sizes, iOS meta tags, full-screen CSS fixes, service worker file list / version / fingerprint / handlers, game-logic purity, the shell wiring of the rescue screen and that the hub, store and mock ads stay behind it, and the mode / hint decisions for iPhone Safari.
 
 ## Tuning
 
@@ -166,6 +186,8 @@ A simulated run (bot that taps each log with probability `p` and times fish with
 
 ## Ideas for later
 
+- Swap the 2.5D canvas art for a 3D engine (for example Godot or a browser 3D engine) once the rescue play loop feels right.
+- More rescue map layouts, a second plow upgrade, and a use for the camp upgrades (beds, storage, fire pit) inside the rescue run.
 - Weather nights: a blizzard that hides logs, or a cold snap that doubles fire burn for one task.
 - A polar bear task: tap to scare a bear away from the camp before it raids the fish.
 - More camp upgrades (bigger fire cap, a second swap, a lantern).
