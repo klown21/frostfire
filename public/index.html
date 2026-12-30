@@ -48,12 +48,19 @@
       </div>
 
       <div id="overlay" class="overlay" data-mode="full" hidden>
-        <section id="panel-title" class="panel" hidden>
+        <section id="panel-title" class="panel hub" hidden>
           <div class="logo" aria-hidden="true">🔥</div>
           <h1>FROSTFIRE</h1>
           <p class="tagline">Keep the camp alive until dawn.</p>
           <p class="hint-line">Tap fast. Feed the fire. Save your friends.</p>
           <button id="start-btn" class="btn primary" type="button">Start night 1</button>
+          <div class="hub-row">
+            <button id="trip-btn" class="btn-soft" type="button">❄️ Snow road trip</button>
+            <button id="store-btn" class="btn-soft" type="button">🛒 Store <span class="demo-tag">demo</span></button>
+          </div>
+          <div id="res-row" class="res-row" aria-label="Camp supplies"></div>
+          <div id="upgrades" class="upgrades" aria-label="Camp upgrades"></div>
+          <button id="bonus-ad-btn" class="btn-ad" type="button">🎁 Watch a demo ad: bonus supplies</button>
           <p class="small">Best: <b id="title-best">0</b> <span id="title-best-label">nights</span></p>
         </section>
 
@@ -67,9 +74,14 @@
           <div class="logo" id="over-icon" aria-hidden="true">🕯️</div>
           <h2 id="over-title">The fire went out</h2>
           <p class="score-line"><b id="over-score">0</b> <span id="over-score-label">nights survived</span></p>
-          <p id="over-best" class="small">Best: 0 nights</p>
+          <p id="over-reward" class="reward-line">🎁 No supplies earned</p>
+          <p id="over-purchases" class="small demo-note">Demo purchases: none</p>
+          <button id="retry-ad-btn" class="btn-ad" type="button" hidden>🎁 Watch a demo ad: one extra rescue attempt</button>
           <button id="again-btn" class="btn primary" type="button">Play again</button>
+          <button id="ad-slot-over" class="ad-slot" type="button" hidden><span class="ad-slot-tag">Ad slot · demo</span>Mock banner: pretend sponsor, no network</button>
+          <p id="over-best" class="small">Best: 0 nights</p>
           <p id="over-hint" class="small hint-small"></p>
+          <button id="to-hub-btn" class="btn-soft" type="button">← Back to camp</button>
         </section>
       </div>
 
@@ -95,11 +107,82 @@
       <div class="foot-info">
         <div id="task-label" class="task-label"></div>
         <div class="foot-meta">
-          <span id="version-label" class="version-label">v1.1.0</span>
+          <span id="version-label" class="version-label">v1.2.0</span>
           <span class="kbd-hint">Enter: start · Space: swap</span>
         </div>
       </div>
     </footer>
+
+    <!-- Snow road trip (expedition prototype): one thumb steers, cargo slows the vehicle -->
+    <section id="trip-screen" class="trip-screen" aria-label="Snow road trip" hidden>
+      <header class="trip-hud">
+        <div class="trip-top">
+          <button id="trip-exit" class="icon-btn" type="button" aria-label="Turn back to camp">←</button>
+          <div class="chip"><span>Road</span><b id="trip-dist">0</b></div>
+          <div class="chip"><span>Storm</span><b id="trip-timer">90</b></div>
+          <div class="chip"><span>Speed</span><b id="trip-speed">0</b></div>
+        </div>
+        <div class="meter" id="trip-freeze-meter">
+          <span class="meter-icon" aria-hidden="true">🥶</span>
+          <div class="meter-track"><div class="meter-fill warmth" id="trip-freeze-fill"></div></div>
+          <b class="meter-val" id="trip-freeze-val">–</b>
+        </div>
+        <div class="meter" id="trip-cargo-meter">
+          <span class="meter-icon" aria-hidden="true">📦</span>
+          <div class="meter-track"><div class="meter-fill fire" id="trip-cargo-fill"></div></div>
+          <b class="meter-val" id="trip-cargo-val">0</b>
+        </div>
+      </header>
+      <main class="trip-stage">
+        <canvas id="road" aria-label="Snow road"></canvas>
+      </main>
+      <footer class="trip-controls">
+        <button id="trip-brake" class="pedal" type="button">🐢 Brake</button>
+        <span id="trip-hint" class="trip-hint">Hold left / right to steer</span>
+        <button id="trip-boost" class="pedal go" type="button">🚀 Boost</button>
+      </footer>
+      <div id="trip-result" class="overlay" data-mode="full" hidden>
+        <section class="panel" id="panel-trip-result">
+          <div class="logo" id="trip-result-icon" aria-hidden="true">🏕️</div>
+          <h2 id="trip-result-title">Rescued!</h2>
+          <p class="score-line"><b id="trip-result-score">0</b> <span>trip points</span></p>
+          <p id="trip-result-detail" class="small">0 rescued · 0 crates</p>
+          <p id="trip-result-reward" class="reward-line">+0 🪵</p>
+          <p id="trip-result-purchases" class="small demo-note">Demo purchases: none</p>
+          <button id="trip-ad-btn" class="btn-ad" type="button" hidden>🎁 Watch a demo ad: bonus supplies</button>
+          <button id="trip-again-btn" class="btn primary" type="button">Drive again</button>
+          <button id="ad-slot-trip" class="ad-slot" type="button" hidden><span class="ad-slot-tag">Ad slot · demo</span>Mock banner: pretend sponsor, no network</button>
+          <button id="trip-hub-btn" class="btn-soft" type="button">← Back to camp</button>
+        </section>
+      </div>
+    </section>
+
+    <!-- Store (mock only): cosmetics and the ad switch, no real money, no network -->
+    <section id="store-screen" class="screen-cover" aria-label="Camp store (demo)" hidden>
+      <div class="panel store-panel">
+        <div class="store-head">
+          <h2>🛒 Camp store</h2>
+          <button id="store-close" class="hint-close" type="button" aria-label="Close">✕</button>
+        </div>
+        <p class="demo-banner">DEMO · mock items, mock prices, no real money, no payments, no network</p>
+        <div id="store-list" class="store-list"></div>
+        <p class="small demo-note" id="store-state">Demo purchases: none</p>
+      </div>
+    </section>
+
+    <!-- Mock rewarded ad panel: countdown, then the close button works. No ad network. -->
+    <div id="ad-panel" class="screen-cover ad-cover" role="dialog" aria-label="Demo ad" hidden>
+      <div class="panel ad-panel">
+        <p class="ad-badge">DEMO AD · mock only, no real ad network</p>
+        <div class="ad-box" aria-hidden="true">
+          <span class="ad-box-icon">❄️</span>
+          <b>Frostfire Supplies</b>
+          <span>A pretend sponsor for your camp.</span>
+        </div>
+        <p class="ad-reward" id="ad-reward">Reward: bonus supplies</p>
+        <button id="ad-close" class="btn primary" type="button" disabled>Close in 5…</button>
+      </div>
+    </div>
   </div>
 
   <script type="module" src="src/main.js"></script>
