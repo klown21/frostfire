@@ -1,8 +1,8 @@
 # 🔥 Frostfire
 
-A short, hands-on icy survival game for the browser and the iPhone Home screen. One thumb, three mini-games, one camp to keep alive until dawn.
+A short, hands-on icy survival game for the browser and the iPhone Home screen. One thumb, one hero you move by tapping, a living snow camp to grow and keep warm.
 
-Version 2.0 makes the **3D snow camp** the default experience: the game opens straight into a chunky, toy-like 3D camp seen from a fixed isometric angle (45 degrees). Workers chop trees and carry logs back to tall log stacks, every delivered piece shows on the tower, money buys camp upgrades on ground pads, the palisade wall is built tile by tile, polar bears come out of the forest and test the wall, the furnace burns logs to keep the camp warm, and ice fishing on the river brings food. The old screens stay behind the ☰ menu: the v1.3 **snow rescue**, the **camp emergency**, the **snow road trip**, the campaign hub upgrades, the mock store and the mock ads. The store and the ads are a demo only: mock items, mock prices, mock ad panel, local state, no real money.
+Version 2.1 makes the **3D snow camp** the default experience and **you control one main character** in it: the game opens straight into a chunky, toy-like 3D camp seen from a fixed isometric angle (45 degrees). The hero (a bigger blue-parka worker with a red hat and scarf) walks where you tap on the snow, chops the tree you tap, carries one log to the log stack, fishes the river you tap, feeds the furnace and builds or repairs the wall tile you tap, with a short path around the fence, trees and river. Helper workers are optional: hire them on the worker ground pad and they keep chopping, fishing and repairing on their own. Every delivered piece shows on the tower, money buys camp upgrades on ground pads, the palisade wall is built tile by tile, polar bears come out of the forest and test the wall, and the furnace burns logs to keep the camp warm. The old screens stay behind the ☰ menu: the v1.3 **snow rescue**, the **camp emergency**, the **snow road trip**, the campaign hub upgrades, the mock store and the mock ads. The store and the ads are a demo only: mock items, mock prices, mock ad panel, local state, no real money.
 
 The 3D camp uses a small original WebGL2 renderer written for this game (`iso-gl.js`), vendored into the repo: no Three.js, no CDN, no model or texture files. Every tree, worker, bear, log, stake, furnace and fish is built from boxes, cylinders, cones and low-poly balls in code. Instanced draws keep the scene to about ten draw calls, plus one directional shadow map. The camera angle is fixed; one finger drags to pan and two fingers pinch to zoom.
 
@@ -14,22 +14,24 @@ No backend, no accounts, no network calls during play. Plain HTML, CSS and JavaS
 
 The game opens straight into the camp. It is an endless living-camp builder: there is no timer, and the run ends when the camp freezes (the furnace is out and the chill bar fills) or when you tap **🏁 Finish**. Score and supplies come from what you built.
 
-- **Workers:** two blue-parka workers start. They walk to the forest, chop, carry one log back and drop it on the log stack. Each delivered log pays **6 money** and puts one more log on the tower. Hire more workers on the green worker pad (15, then 30, 45 … up to 8 workers).
+- **Your hero (the main character):** one bigger worker with a red hat and scarf stands in the yard with a soft yellow ring under the feet. Tap the snow and the hero walks there and stops. Tap a tree: the hero walks to it and chops it, then carries one log (you see the log in the arms). Tap the log stack: the hero drops the log on the tower, and each delivered log pays **6 money**. Tap the river: the hero walks to the bank, fishes, then carries the fish to the fish rack (each fish pays **8 money** and adds 1 food; every 3 fish cook fish stew for +6 heat). Tap the furnace: the hero feeds it one log from the stack for a quick +11 heat. Tap a wall tile: the hero pays 10 to build it (or rebuilds a broken one free), or repairs a damaged one 1 hit point at a time up to full. Helper workers are optional (see below).
+- **Helper workers (optional):** no helper starts in the camp. Buy one on the green worker pad (15, then 30, 45 … up to 8 helpers) and it keeps working on its own with no input from you: it chops trees, stacks logs, fishes once ice fishing is bought, and repairs or builds ordered wall tiles. The camp grows as you buy them.
 - **Log stack:** every delivered log is drawn as a piece in the stack (two logs per row, growing tall). The furnace burns logs from the stack, so a full stack keeps the camp warm. The stack pad (30, then 55 …) raises the cap by 7 (12, 19, 26, 33).
 - **Ground pads:** round green pads show the cost. Green = you can afford it now, blue-grey = not yet. Tap a pad (or its label) to buy:
 
 | Pad | Cost | What it does |
 | --- | --- | --- |
-| 🧑 Hire worker | 15 + 15 each | +1 worker (to 8) |
+| 🧑 Hire helper | 15 + 15 each | +1 helper worker who works on its own (to 8) |
 | 🪵 Bigger log stack | 30 + 25 each | +7 stack capacity (to 4 levels) |
 | 🔥 Upgrade furnace | 40 + 35 each | less heat loss and hotter burns (to level 4) |
-| 🐟 Ice fishing | 35 once | one worker fishes the river: each fish adds 8 money, 1 food and a fish on the rack; every 3 fish cook fish stew (+6 heat) |
-| 🧱 Build wall tile | 10 | orders the next palisade tile; a worker walks there and builds it |
+| 🐟 Ice fishing | 35 once | one helper takes the fishing job (the first helper comes with the pad when none is hired): each fish adds 8 money, 1 food and a fish on the rack; every 3 fish cook fish stew (+6 heat). The hero can always fish by tapping the river |
+| 🧱 Build wall tile | 10 | orders the next palisade tile; a helper walks there and builds it (or tap any wall tile to send the hero) |
 
 - **Furnace and heat:** the heat bar starts at 64. The furnace burns one log from the stack every 5 seconds for +11 heat. Heat falls all the time; a missing wall tile makes it fall a little faster, a higher furnace level makes it fall slower. If heat reaches 0 the cold slows the workers and the chill bar fills (about 20 seconds). A full chill freezes the camp and ends the run. Any warmth melts the chill again.
-- **Palisade wall:** 12 tiles ring the yard; 6 start built. Each tile has 3 hit points. A red mark shows the next free tile; tap it (or the wall pad) to pay 10 and order it. Workers also repair damaged tiles (1 hit point per second) and rebuild broken tiles for free.
-- **Polar bears:** the first bear arrives after about 22 seconds, then one every 26–34 seconds. It walks in from the western forest, so you see it coming, and attacks a built tile (weakest first): up to 3 hits, one every 1.7 seconds. A broken tile shows the red mark and a worker rebuilds it. A bear attack never ends the run by itself, and workers repair faster than one bear can break a tile.
-- **Camera:** fixed isometric angle. Drag with one finger to pan, pinch two fingers (or use the mouse wheel) to zoom. Tap without dragging to buy on a pad.
+- **Palisade wall:** 12 tiles ring the yard; 6 start built, so there are gaps in the fence. Each tile has 3 hit points. A red mark shows the next free tile; tap the tile (or the red mark) to send the hero to pay 10 and build it, or tap the wall pad to order it for a helper. The hero repairs a damaged tile you tap back to full (free), and rebuilds a broken tile free. Helpers also repair damaged tiles (1 hit point per second) and rebuild broken ones.
+- **Polar bears:** the first bear arrives after about 22 seconds, then one every 26–34 seconds. It walks in from the western forest, so you see it coming, and attacks a built tile (weakest first): up to 3 hits, one every 1.7 seconds. A broken tile shows the red mark; tap it to have the hero rebuild it. A bear attack never ends the run by itself, and the hero or a helper repairs faster than one bear can break a tile.
+- **Pace with the hero alone:** no helper is needed. The hero walks at 3.7 units per second, chops in 1.5 s, fishes in 2.0 s and builds in 1.3 s. A camp nobody tends gets cold after about 36 s and freezes after about 56 s, so there is time to see the heat bar drop, run to the forest and feed the furnace. Helpers make it easier; they are never required.
+- **Camera:** fixed isometric angle. Drag with one finger to pan, pinch two fingers (or use the mouse wheel) to zoom. Tap without dragging to walk, work or buy on a pad.
 - **☰ menu:** opens the camp hub: **Back to camp**, **Snow rescue (v1.3)**, **Start camp emergency**, **Store (demo)**, **Snow road trip**, supplies and upgrades. The camp holds still while the hub, store or a demo ad is open.
 - **Result:** tapping **🏁 Finish** or freezing shows the camp result: camp points (money earned + 25 per bear turned away), logs stacked, fish caught, wall tiles built, bears turned away and time. The haul to the camp supplies is wood = 1 per 60 money earned (max 4) and food = 1 per 3 fish (max 3). An empty camp pays nothing.
 
@@ -68,7 +70,7 @@ Rules in one breath:
 
 Keyboard: `Enter` starts or restarts, `Space` swaps the task. Mouse clicks do everything a tap does.
 
-The bottom right corner shows the version and the mode: `v2.0.0 · App` when the game runs from the Home screen (or a native shell), `v2.0.0 · Browser` in a normal browser tab.
+The bottom right corner shows the version and the mode: `v2.1.0 · App` when the game runs from the Home screen (or a native shell), `v2.1.0 · Browser` in a normal browser tab.
 
 The 3D camp is the default screen; **Snow rescue** and **Snow camp (3D)** switch between the two play screens from the hub.
 
@@ -122,7 +124,7 @@ The first visit in Safari shows a short hint with these steps (Share, then Add t
 - Cached files are stored without `content-encoding` / `content-length` / `vary`. A compressed host (Cloudflare sends zstd or gzip) hands the worker an already decoded body with the compression header still on it. Stored as is, the browser would decode the body a second time when the worker returns the page and the reload would fail. `tests/pwa.test.js` guards this.
 - When a new version is deployed, the new worker downloads in the background and waits. The game shows a note: **Update ready**. The new version starts on the next launch (close the app and open it again). Tapping the note reloads at once.
 - The note never reloads the page by itself, so a run is never lost.
-- After you change anything in `public/`, run `npm run stamp`. It writes a fingerprint of the files into `sw.js`, so every device sees that a new version is ready. `tests/pwa.test.js` fails when the fingerprint or the file list is out of date. Bump `APP_VERSION` (`public/src/version.js`) and `VERSION` (`public/sw.js`) for a new release. (v2.0.0: 32 shell files, including the WebGL2 renderer and the 3D camp modules.)
+- After you change anything in `public/`, run `npm run stamp`. It writes a fingerprint of the files into `sw.js`, so every device sees that a new version is ready. `tests/pwa.test.js` fails when the fingerprint or the file list is out of date. Bump `APP_VERSION` (`public/src/version.js`) and `VERSION` (`public/sw.js`) for a new release. (v2.1.0: 32 shell files, including the WebGL2 renderer and the 3D camp modules.)
 
 ## Run it locally
 
@@ -141,7 +143,7 @@ npm run icons               # redraw the PNG icons in public/icons/ (rarely need
 public/                 the game (everything here is deployed)
   index.html            HUD, overlays, canvas, iOS meta tags, install hint, update note
   styles.css            portrait phone layout, safe areas, full-screen fixes, overlays
-  camp.css              v2.0 3D camp screen: HUD, pad labels, alert, hint
+  camp.css              v2.1 3D camp screen: HUD, pad labels, alert, hint
   manifest.webmanifest  web app manifest: name, colors, standalone, portrait, icons
   sw.js                 service worker: caches the whole shell, offline play, updates
   favicon.svg
@@ -151,12 +153,12 @@ public/                 the game (everything here is deployed)
   src/session.js        run flow: title -> banner -> play -> dawn -> ... -> over
   src/camp.js           camp supplies, three upgrades, run reward, trip slots (pure)
   src/expedition.js     snow road trip rules: road, hazards, cargo weight, freeze, score (pure)
-  src/isocamp.js        snow camp rules: workers, trees, log stack, money, pads, furnace heat, wall tiles, bears, fishing (pure)
+  src/isocamp.js        snow camp rules: the hero (tap commands, walking, pathfinding), helpers, trees, log stack, money, pads, furnace heat, wall tiles, bears, fishing (pure)
   src/rescue.js         snow rescue rules: map, plow, snow trail grid, people, crates, camp, heater, timer (pure)
   src/iso-gl.js         small original WebGL2 renderer: instanced draws, shadow map, isometric camera
   src/iso-mesh.js       procedural geometry builder: boxes, cylinders, cones, balls, ground patches
-  src/iso-scene.js      the 3D camp models (furnace, trees, workers, bears, stacks, wall) and the scene draw list
-  src/isocamp-shell.js  browser shell for the 3D camp: tap, drag, pinch, pad labels, HUD, result panel
+  src/iso-scene.js      the 3D camp models (hero, furnace, trees, helpers, bears, stacks, wall) and the scene draw list
+  src/isocamp-shell.js  browser shell for the 3D camp: tap targets (snow, tree, stack, river, furnace, wall tile, pads), drag, pinch, pad labels, HUD, result panel
   src/camp-wire.js      connects the 3D camp shell to camp progress, the store summary and the hub
   src/ui-refs.js        element lookup table shared by main.js
   src/version.js        APP_NAME and APP_VERSION (shown in the game, matches sw.js)
@@ -188,11 +190,11 @@ Nothing in the game has to be rewritten for a native wrapper. A wrapper (for exa
 - **Store and ads:** the mock store, the mock ad panel and the mock ad slot are demo interfaces. The real iOS version must use Apple in-app purchase (StoreKit) for every digital item and a real consent-managed ad SDK for real ads.
 - **Sound:** `src/audio.js` uses WebAudio and starts after a tap, so no audio permission work is needed on iOS.
 - **Game logic:** `rules.js`, `minigames.js`, `session.js`, `camp.js`, `expedition.js`, `rescue.js`, `monetize.js` and `version.js` are plain JavaScript with no DOM, no storage and no timers. They can also run in a native JS runtime or in tests outside the browser. The browser parts (`main.js`, `render.js`, `trip-render.js`, `rescue-render.js`, `rescue-shell.js`, `pwa.js`, `audio.js`, `storage.js`) are kept apart from them; `tests/pwa.test.js` checks that the logic modules never import the browser modules.
-- **Not included yet:** haptics, App Store assets (screenshots, privacy answers), push or analytics. The app collects no data and makes no network calls during play, so the App Store privacy answer is "no data collected".
+- **Not included yet:** haptics, App Store assets (screenshots, privacy answers), push or analytics. The hero, helpers and 3D camp also run inside a plain WebView (WebGL2 is supported in WKWebView on iOS 15 and later). The app collects no data and makes no network calls during play, so the App Store privacy answer is "no data collected".
 
 ## Tests
 
-`npm test` runs 159 tests with Node's built-in test runner:
+`npm test` runs 166 tests with Node's built-in test runner:
 
 - `tests/rules.test.js` – fire decay, warmth thresholds, caps, crew loss, fail states, night ramp, night plans, scoring.
 - `tests/minigames.test.js` – chop spawn/hit/miss, fish gate/catch/spook/anti-spam, rescue dig/cooldown/freeze limit.
@@ -200,10 +202,10 @@ Nothing in the game has to be rewritten for a native wrapper. A wrapper (for exa
 - `tests/storage.test.js` – best score save/load, bad values, sound toggle, Home screen hint flag, camp progress and mock store state round-trip, broken JSON, blocked storage.
 - `tests/camp.test.js` – supplies, the three upgrades, costs and caps, that upgrades touch trip numbers only (all `CFG` numbers unchanged), run reward.
 - `tests/expedition.test.js` – trip layout, steering and speed, cargo weight, drift/slide/stalled-car penalties, site loading, freeze bars and warming stations, loss and rescue, seeded bot drives.
-- `tests/isocamp.test.js` – 3D camp loop: workers harvest and stack logs (every delivered log is counted, the stack stops at its cap), money from deliveries, pad purchase price and worker count growth, wall tile build with pay + worker + next tile, bear attack and worker repair, broken tile rebuild without a loss, furnace burn and heat decay, furnace levels and wall warmth, chill and freeze result with reward and double haul, ice fishing (fish stack, food, money, fish stew) and a 60 s idle-camp fairness run.
+- `tests/isocamp.test.js` – 3D camp loop: **the hero walks to a tapped point**, **chops a tree, carries one log and the stack pays for it**, **catches a fish and brings it to the rack**, **feeds the furnace and builds or repairs a wall tile by hand**, **a bought helper worker keeps working with no player input**, **the route walks around the fence gaps, trees and river, and a full palisade keeps the hero inside**, helper harvest and stacking (every delivered log counted, the stack stops at its cap), money from deliveries, pad purchase price and helper count growth, wall tile build with pay + worker + next tile, bear attack and worker repair, broken tile rebuild without a loss, furnace burn and heat decay, furnace levels and wall warmth, chill and freeze result with reward and double haul, ice fishing (fish stack, food, money, fish stew), a camp nobody tends freezing after about 56 s, and the hero alone keeping the camp warm for 60 s.
 - `tests/rescue.test.js` – rescue loop: timer held before the first input, tap target and keyboard drive, **trail creation** and persistence, **person pickup** and capacity, **camp delivery** with warming and the walk to the fire, **crate delivery**, **heater built on the third crate** (once, and faster warming), **six-person win** in a scripted full run, **timeout loss** (also with partial progress), and the extra attempt (thaws frozen people, keeps saved people, refused after a win).
 - `tests/monetize.test.js` – **hard ad rules** (no ad mid-run, during an emergency, during a trip, during a rescue run or during a 3D camp run; the slot only between runs; the camp result offers the double-haul reward), mock ad countdown and close, store items and demo text, **core survival playable with all purchases off**, **mock purchases unlock no survival advantage**, extra-attempt revive, run summary, no network.
-- `tests/pwa.test.js` – manifest fields, icon files and their real pixel sizes, iOS meta tags, full-screen CSS fixes, service worker file list / version / fingerprint / handlers, game-logic purity, the shell wiring of the 3D camp (default screen) and of the rescue screen, that the hub, store and mock ads stay behind them, that the 3D scene loads no model or texture files and no network, and the mode / hint decisions for iPhone Safari.
+- `tests/pwa.test.js` – manifest fields, icon files and their real pixel sizes, iOS meta tags, full-screen CSS fixes, service worker file list / version / fingerprint / handlers, game-logic purity, the shell wiring of the 3D camp (default screen, tap-to-hero commands, no free helpers) and of the rescue screen, that the hub, store and mock ads stay behind them, that the 3D scene loads no model or texture files and no network, and the mode / hint decisions for iPhone Safari.
 
 ## Tuning
 
