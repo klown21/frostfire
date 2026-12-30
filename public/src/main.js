@@ -12,110 +12,8 @@ import * as Money from './monetize.js';
 import { renderTrip } from './trip-render.js';
 import { resultTitle as rescueTitle } from './rescue.js';
 import { createRescueShell } from './rescue-shell.js';
-const $ = (id) => document.getElementById(id);
-const ui = {
-app: $('app'),
-night: $('hud-night'),
-best: $('hud-best'),
-crew: $('hud-crew'),
-soundBtn: $('sound-btn'),
-fireMeter: $('fire-meter'),
-fireFill: $('fire-fill'),
-fireVal: $('fire-val'),
-warmthMeter: $('warmth-meter'),
-warmthFill: $('warmth-fill'),
-warmthVal: $('warmth-val'),
-timerFill: $('timer-fill'),
-stage: $('stage'),
-canvas: $('game'),
-banner: $('banner'),
-bannerTitle: $('banner-title'),
-bannerHint: $('banner-hint'),
-overlay: $('overlay'),
-panelTitle: $('panel-title'),
-panelDawn: $('panel-dawn'),
-panelOver: $('panel-over'),
-startBtn: $('start-btn'),
-tripBtn: $('trip-btn'),
-storeBtn: $('store-btn'),
-bonusAdBtn: $('bonus-ad-btn'),
-resRow: $('res-row'),
-upgrades: $('upgrades'),
-titleBest: $('title-best'),
-titleBestLabel: $('title-best-label'),
-dawnTitle: $('dawn-title'),
-dawnSub: $('dawn-sub'),
-overIcon: $('over-icon'),
-overTitle: $('over-title'),
-overScore: $('over-score'),
-overScoreLabel: $('over-score-label'),
-overReward: $('over-reward'),
-overPurchases: $('over-purchases'),
-retryAdBtn: $('retry-ad-btn'),
-adSlotOver: $('ad-slot-over'),
-overBest: $('over-best'),
-againBtn: $('again-btn'),
-overHint: $('over-hint'),
-toHubBtn: $('to-hub-btn'),
-swapBtn: $('swap-btn'),
-swapCount: $('swap-count'),
-taskLabel: $('task-label'),
-version: $('version-label'),
-tripScreen: $('trip-screen'),
-tripStage: document.querySelector('.trip-stage'),
-road: $('road'),
-tripExit: $('trip-exit'),
-tripDist: $('trip-dist'),
-tripTimer: $('trip-timer'),
-tripSpeed: $('trip-speed'),
-tripFreezeMeter: $('trip-freeze-meter'),
-tripFreezeFill: $('trip-freeze-fill'),
-tripFreezeVal: $('trip-freeze-val'),
-tripCargoMeter: $('trip-cargo-meter'),
-tripCargoFill: $('trip-cargo-fill'),
-tripCargoVal: $('trip-cargo-val'),
-tripHint: $('trip-hint'),
-tripBrake: $('trip-brake'),
-tripBoost: $('trip-boost'),
-tripResult: $('trip-result'),
-tripResultIcon: $('trip-result-icon'),
-tripResultTitle: $('trip-result-title'),
-tripResultScore: $('trip-result-score'),
-tripResultDetail: $('trip-result-detail'),
-tripResultReward: $('trip-result-reward'),
-tripResultPurchases: $('trip-result-purchases'),
-tripAdBtn: $('trip-ad-btn'),
-tripAgainBtn: $('trip-again-btn'),
-adSlotTrip: $('ad-slot-trip'),
-tripHubBtn: $('trip-hub-btn'),
-storeScreen: $('store-screen'),
-storeList: $('store-list'),
-storeState: $('store-state'),
-storeClose: $('store-close'),
-adPanel: $('ad-panel'),
-adReward: $('ad-reward'),
-adClose: $('ad-close'),
-rescueScreen: $('rescue-screen'),
-rescueCanvas: $('rescue-canvas'),
-rescueTimer: $('rescue-timer'),
-rescueSafe: $('rescue-safe'),
-rescueCrates: $('rescue-crates'),
-rescueHeater: $('rescue-heater'),
-rescueMenu: $('rescue-menu'),
-rescueHint: $('rescue-hint'),
-rescueResult: $('rescue-result'),
-rescueResultIcon: $('rescue-result-icon'),
-rescueResultTitle: $('rescue-result-title'),
-rescueResultScore: $('rescue-result-score'),
-rescueResultDetail: $('rescue-result-detail'),
-rescueResultReward: $('rescue-result-reward'),
-rescueResultPurchases: $('rescue-result-purchases'),
-rescueAdBtn: $('rescue-ad-btn'),
-rescueAgainBtn: $('rescue-again-btn'),
-adSlotRescue: $('ad-slot-rescue'),
-rescueMenuBtn: $('rescue-menu-btn'),
-resumeBtn: $('resume-btn'),
-};
+import { wireCamp } from './camp-wire.js';
+import { ui } from './ui-refs.js';
 const TASK_INFO = {
 chop: { icon: '🪓', name: 'Chop wood', hint: 'Tap the falling logs to feed the fire' },
 fish: { icon: '🎣', name: 'Ice fish', hint: 'Tap when the fish swims through the glowing gate' },
@@ -143,7 +41,7 @@ let best = store.best();
 let newBest = false;
 let runGranted = { wood: 0, food: 0, medicine: 0 };
 const session = createSession();
-const viewState = { trip: null, storeOpen: false, hubOpen: false };
+const viewState = { trip: null, storeOpen: false, hubOpen: false, rescueMode: false };
 let ad = null; // the open mock ad, or null
 const view = {
 s: session,
@@ -192,17 +90,20 @@ new ResizeObserver(() => {
 if (viewState.trip) fitRoad();
 }).observe(ui.tripScreen);
 new ResizeObserver(() => rescueShell.fit()).observe(ui.rescueScreen);
+new ResizeObserver(() => campShell.fit()).observe(ui.campScreen);
 }
 window.addEventListener('resize', () => {
 fitCanvas();
 fitRoad();
 rescueShell.fit();
+if (campShell) campShell.fit();
 });
 window.addEventListener('orientationchange', () =>
 setTimeout(() => {
 fitCanvas();
 fitRoad();
 rescueShell.fit();
+if (campShell) campShell.fit();
 }, 120),
 );
 if (window.visualViewport) {
@@ -210,6 +111,7 @@ window.visualViewport.addEventListener('resize', () => {
 fitCanvas();
 fitRoad();
 rescueShell.fit();
+if (campShell) campShell.fit();
 });
 }
 function makeSnow(n) {
@@ -522,6 +424,7 @@ return { screen: 'trip', runActive: false, emergencyActive: false, tripActive: t
 }
 if (viewState.storeOpen) return { screen: 'store', runActive: false, emergencyActive: false, tripActive: false, rescueActive: false };
 if (session.phase === PHASE.TITLE && !viewState.hubOpen) {
+if (viewState.rescueMode) {
 const done = rescueShell.run.phase === 'won' || rescueShell.run.phase === 'lost';
 return {
 screen: done ? 'rescue-result' : 'rescue',
@@ -529,6 +432,17 @@ runActive: false,
 emergencyActive: false,
 tripActive: false,
 rescueActive: !done,
+campActive: false,
+};
+}
+const done = campShell.run.phase === 'over';
+return {
+screen: done ? 'camp-result' : 'camp',
+runActive: false,
+emergencyActive: false,
+tripActive: false,
+rescueActive: false,
+campActive: !done,
 };
 }
 if (session.phase === PHASE.TITLE) {
@@ -553,6 +467,8 @@ ui.retryAdBtn.hidden = !(v.screen === 'run-summary' && Money.rewardedAdAllowed(v
 ui.bonusAdBtn.hidden = !(v.screen === 'hub' && Money.rewardedAdAllowed(v, money));
 ui.tripAdBtn.hidden = !(v.screen === 'trip-result' && Money.rewardedAdAllowed(v, money));
 ui.rescueAdBtn.hidden = !(v.screen === 'rescue-result' && Money.rewardedAdAllowed(v, money));
+ui.adSlotCamp.hidden = !(slot && v.screen === 'camp-result');
+ui.campAdBtn.hidden = !(v.screen === 'camp-result' && Money.rewardedAdAllowed(v, money));
 }
 function syncUi() {
 const s = session;
@@ -633,7 +549,9 @@ for (const skin of ['ember', 'aurora', 'polar']) ui.app.classList.remove(`skin-$
 ui.app.classList.add(`skin-${c.skin.replace('skin_', '')}`);
 }
 function updateHub() {
-ui.resumeBtn.hidden = !rescueShell.canResume();
+ui.resumeBtn.textContent = viewState.rescueMode ? '▶ Resume rescue' : '▶ Back to camp';
+ui.resumeBtn.hidden = viewState.rescueMode ? !rescueShell.canResume() : !campShell.canResume();
+ui.rescueBtn.textContent = viewState.rescueMode ? '🏕️ Snow camp (3D)' : '🛟 Snow rescue';
 ui.resRow.textContent = '';
 for (const key of Camp.RESOURCE_KEYS) {
 const chip = document.createElement('span');
@@ -730,6 +648,7 @@ btn.disabled = on;
 btn.addEventListener('click', () => {
 if (Money.equipItem(money, item.id).ok) {
 saveMoney();
+applyCosmetics();
 renderStore();
 }
 });
@@ -757,6 +676,7 @@ syncAdUi();
 function openHub() {
 viewState.hubOpen = true;
 rescueShell.clearInput();
+campShell.clearInput();
 keysDown.clear();
 updateHub();
 syncAdUi();
@@ -764,6 +684,7 @@ syncAdUi();
 function closeHub() {
 viewState.hubOpen = false;
 rescueShell.fit();
+campShell.fit();
 syncAdUi();
 }
 function openMockAd(rewardId) {
@@ -799,6 +720,8 @@ if (id === 'bonus') {
 Camp.addResources(progress, Money.REWARDS.bonus.grant);
 saveProgress();
 updateHub();
+} else if (id === 'double') {
+campShell.applyDoubleHaul();
 } else if (id === 'retry') {
 const onRescue = session.phase === PHASE.TITLE && !viewState.hubOpen && !viewState.trip;
 if (onRescue && rescueShell.run.phase === 'lost') {
@@ -1078,6 +1001,16 @@ syncAdUi();
 function newRescue() {
 rescueShell.newRun();
 }
+function newCamp() {
+campShell.newCamp();
+}
+function openRescueMode() {
+viewState.rescueMode = true;
+viewState.hubOpen = false;
+rescueShell.fit();
+updateHub();
+syncAdUi();
+}
 const rescueShell = createRescueShell({
 ui,
 keysDown,
@@ -1092,6 +1025,36 @@ syncAdUi();
 onOpenHub: openHub,
 onOpenAd: openMockAd,
 });
+const campShell = wireCamp({
+ui,
+keysDown,
+pwa,
+sound,
+getMoney: () => money,
+getProgress: () => progress,
+saveProgress,
+updateHub,
+syncAdUi,
+onNewRun: () => {
+viewState.hubOpen = false;
+},
+onOpenHub: openHub,
+onOpenAd: openMockAd,
+});
+ui.rescueBtn.addEventListener('click', (ev) => {
+ev.currentTarget.blur();
+viewState.rescueMode = !viewState.rescueMode;
+viewState.hubOpen = false;
+if (viewState.rescueMode) {
+rescueShell.fit();
+rescueShell.clearInput();
+} else {
+campShell.fit();
+campShell.clearInput();
+}
+updateHub();
+syncAdUi();
+});
 const TRIP_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'a', 'd', 'w', 's', 'A', 'D', 'W', 'S']);
 window.addEventListener('keydown', (ev) => {
 if (viewState.trip && viewState.trip.phase !== 'done') {
@@ -1103,6 +1066,7 @@ return;
 }
 if (session.phase === PHASE.TITLE && !viewState.hubOpen && !viewState.trip) {
 if (viewState.storeOpen || ad) return;
+if (!viewState.rescueMode) return;
 if (TRIP_KEYS.has(ev.key)) {
 ev.preventDefault();
 keysDown.add(ev.key);
@@ -1154,9 +1118,14 @@ finishTrip(trip);
 renderTrip(roadCtx, trip, view.time, Money.cosmetics(money).vehicle);
 syncTripHud();
 } else {
-const rescueOn = session.phase === PHASE.TITLE && !viewState.hubOpen;
+const titleOn = session.phase === PHASE.TITLE && !viewState.hubOpen;
+const campOn = titleOn && !viewState.rescueMode;
+const rescueOn = titleOn && viewState.rescueMode;
+if (ui.campScreen.hidden === campOn) ui.campScreen.hidden = !campOn;
 if (ui.rescueScreen.hidden === rescueOn) ui.rescueScreen.hidden = !rescueOn;
-if (rescueOn) {
+if (campOn) {
+campShell.frame(dt, view.time, Money.cosmetics(money), Boolean(ad || viewState.storeOpen));
+} else if (rescueOn) {
 rescueShell.frame(dt, view.time, Money.cosmetics(money), Boolean(ad || viewState.storeOpen));
 } else {
 render(ctx, view);
@@ -1191,8 +1160,15 @@ progress,
 get rescue() {
 return rescueShell.run;
 },
+get camp() {
+return campShell.run;
+},
+campShell,
+get campView() {
+return campShell.gl ? { tx: campShell.gl.cam.tx, tz: campShell.gl.cam.tz, zoom: campShell.gl.cam.zoom } : null;
+},
 renderer: rescueShell.renderer,
-api: { startTrip, leaveTrip, openStore, closeStore, openMockAd, closeAdPanel, updateHub, currentAdView, newRescue, openHub, closeHub },
+api: { startTrip, leaveTrip, openStore, closeStore, openMockAd, closeAdPanel, updateHub, currentAdView, newRescue, newCamp, openRescueMode, openHub, closeHub },
 };
 applyCosmetics();
 updateSoundBtn();
@@ -1201,5 +1177,7 @@ fitCanvas();
 fitRoad();
 rescueShell.fit();
 rescueShell.newRun();
+campShell.fit();
+campShell.newCamp();
 syncUi();
 requestAnimationFrame(frame);
