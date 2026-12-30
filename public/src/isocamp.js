@@ -1,7 +1,7 @@
 // isocamp.js - rules for the 3D snow camp (the default game). Pure: no DOM, no storage,
-// no network, no timers. Workers chop wood and stack logs, money buys camp upgrades on
-// ground pads, the palisade wall is built tile by tile, polar bears test the wall, the
-// furnace keeps the camp warm, and ice fishing on the river brings food.
+// no network, no timers. One hero the player moves by tapping (walks, chops, fishes, feeds
+// the furnace, builds and repairs wall tiles), optional helper workers hired on a ground
+// pad, money on ground pads, the palisade wall, polar bears, furnace heat and ice fishing.
 
 export const ISO = Object.freeze({
   yardR: 9.2,
@@ -26,7 +26,7 @@ export const ISO = Object.freeze({
   },
   padR: 1.45,
   startMoney: 20,
-  startWorkers: 2,
+  startWorkers: 0,
   maxWorkers: 8,
   logValue: 6,
   fishValue: 8,
@@ -36,6 +36,12 @@ export const ISO = Object.freeze({
   dropTime: 0.25,
   buildTime: 1.6,
   repairTime: 1.0,
+  heroSpeed: 3.7,
+  heroChopTime: 1.5,
+  heroFishTime: 2.0,
+  heroBuildTime: 1.3,
+  heroRepairTime: 0.8,
+  heroDropTime: 0.25,
   stackBase: 12,
   stackPerLevel: 7,
   stackMaxLevel: 4,
@@ -52,7 +58,7 @@ export const ISO = Object.freeze({
   wallCost: 10,
   heatMax: 100,
   heatStart: 64,
-  heatDecay: 1.8,
+  heatDecay: 1.5,
   burnEvery: 5.0,
   burnHeat: 11,
   missingWallDecay: 0.03,
@@ -75,7 +81,7 @@ export const ISO = Object.freeze({
 
 export const PAD_IDS = Object.freeze(['worker', 'stack', 'furnace', 'fishing', 'wall']);
 export const PAD_INFO = Object.freeze({
-  worker: { icon: '🧑', name: 'Hire worker' },
+  worker: { icon: '🧑', name: 'Hire helper' },
   stack: { icon: '🪵', name: 'Bigger log stack' },
   furnace: { icon: '🔥', name: 'Upgrade furnace' },
   fishing: { icon: '🐟', name: 'Ice fishing' },
@@ -107,7 +113,7 @@ for (let tries = 0; TREES.length < 62 && tries < 6000; tries++) {
   if (TREES.some((t) => Math.hypot(t.x - x, t.z - z) < 2.15)) continue;
   TREES.push({ i: TREES.length, x, z, s: 0.72 + rr() * 0.5, kind: rr() < 0.35 ? 1 : 0 });
 }
-/** Trees near the wall that the woodcutters use. */
+/** Trees near the wall that the helpers use. */
 export const WORK_TREES = TREES.filter((t) => Math.hypot(t.x, t.z) < 16.6 && t.x < 9.2);
 export const BEAR_IDLE = { x: -21, z: -7 };
 
@@ -140,7 +146,9 @@ export function createIsoCamp(rng = Math.random) {
     tiles,
     wallOrder: null,
     workers: [],
+    hired: 0,
     nextWorkerId: 1,
+    hero: { x: 1.0, z: 2.8, facing: Math.PI, state: 'idle', path: [], action: null, t: 0, carry: null, tree: null, bob: 0 },
     bears: [],
     nextBearId: 1,
     bearTimer: ISO.bearFirst,
@@ -151,8 +159,6 @@ export function createIsoCamp(rng = Math.random) {
     over: null,
     result: null,
   };
-  addWorker(camp);
-  addWorker(camp);
   return camp;
 }
 
@@ -166,9 +172,9 @@ export function missingWalls(camp) {
   return camp.tiles.filter((t) => !t.built).length;
 }
 
-function addWorker(camp) {
+function addWorker(camp, job = 'wood') {
   if (camp.workers.length >= ISO.maxWorkers) return null;
-  const w = { id: camp.nextWorkerId++, x: -1.2 + (camp.workers.length % 3), z: 1.2, facing: 0, job: 'wood', state: 'seek', t: 0, tx: 0, tz: 0, tree: null, carry: null, task: null, bob: 0 };
+  const w = { id: camp.nextWorkerId++, x: -1.2 + (camp.workers.length % 3), z: 1.2, facing: 0, job, state: 'seek', t: 0, tx: 0, tz: 0, tree: null, carry: null, task: null, bob: 0 };
   camp.workers.push(w);
   if (camp.fishing && w.job === 'wood' && camp.workers.filter((o) => o.job === 'fish').length === 0) w.job = 'fish';
   return w;
@@ -185,7 +191,7 @@ export function nextWallIndex(camp) {
 export function padCost(camp, id) {
   switch (id) {
     case 'worker':
-      return camp.workers.length >= ISO.maxWorkers ? null : ISO.workerCost + Math.max(0, camp.workers.length - ISO.startWorkers) * ISO.workerStep;
+      return camp.workers.length >= ISO.maxWorkers ? null : ISO.workerCost + camp.hired * ISO.workerStep;
     case 'stack':
       return camp.stackLevel >= ISO.stackMaxLevel ? null : ISO.stackCost + (camp.stackLevel - 1) * ISO.stackStep;
     case 'furnace':
@@ -214,6 +220,7 @@ export function buyPad(camp, id) {
   switch (id) {
     case 'worker':
       addWorker(camp);
+      camp.hired += 1;
       break;
     case 'stack':
       camp.stackLevel += 1;
@@ -231,6 +238,9 @@ export function buyPad(camp, id) {
         w.carry = null;
         w.task = null;
         w.state = 'seek';
+      } else if (!camp.workers.some((o) => o.job === 'fish')) {
+        // the first fishing helper comes with the pad when no helper is hired yet
+        if (!addWorker(camp, 'fish') && camp.workers[0]) camp.workers[0].job = 'fish';
       }
       break;
     }
@@ -257,7 +267,423 @@ export function markerTile(camp) {
   return b ? b.i : null;
 }
 
-// ---------------------------------------------------------------- workers
+// ---------------------------------------------------------------- walking and pathfinding
+
+const NAV = Object.freeze({ min: -23.25, max: 23.25, cell: 0.75 });
+const NAV_N = Math.round((NAV.max - NAV.min) / NAV.cell); // 62 cells across
+const NC = NAV_N * NAV_N;
+const TREE_BLOCK = TREES.map((t) => ({ x: t.x, z: t.z, r: 0.68 + 0.5 * t.s }));
+
+const cn = (x) => Math.max(0, Math.min(NAV_N - 1, Math.floor((x - NAV.min) / NAV.cell)));
+const cw = (i) => NAV.min + (i + 0.5) * NAV.cell;
+const clampN = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+function tileAtAngle(camp, x, z) {
+  let rel = Math.atan2(z, x) - Math.PI / 2;
+  rel = ((rel % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+  return camp.tiles[Math.round((rel / (2 * Math.PI)) * ISO.wallCount) % ISO.wallCount];
+}
+
+/** True when a point cannot be walked on: the river, a tree trunk, the furnace, the log stack or a built wall tile. */
+export function isBlocked(camp, x, z) {
+  if (x > ISO.bankX + 0.2 || x > NAV.max - 0.4 || x < NAV.min + 0.4 || z > NAV.max - 0.4 || z < NAV.min + 0.4) return true;
+  for (const t of TREE_BLOCK) {
+    const dx = t.x - x;
+    const dz = t.z - z;
+    if (dx * dx + dz * dz < t.r * t.r) return true;
+  }
+  const fx = x - ISO.furnacePos.x;
+  const fz = z - ISO.furnacePos.z;
+  if (fx * fx + fz * fz < 4.0) return true;
+  const sx = x - ISO.stackPos.x;
+  const sz = z - ISO.stackPos.z;
+  if (sx * sx + sz * sz < 1.35) return true;
+  const r = Math.hypot(x, z);
+  if (Math.abs(r - ISO.wallRadius) < 0.8) {
+    const tile = tileAtAngle(camp, x, z);
+    if (tile && tile.built) return true; // gaps where a tile is missing can be walked through
+  }
+  return false;
+}
+
+const navStamp = new Int32Array(NC);
+const navCame = new Int32Array(NC);
+const navG = new Float32Array(NC);
+let navGen = 0;
+
+function nearestFree(camp, ix, iz) {
+  if (!isBlocked(camp, cw(ix), cw(iz))) return { ix, iz };
+  for (let rad = 1; rad <= 8; rad++) {
+    let best = null;
+    let bd = 1e9;
+    for (let dz = -rad; dz <= rad; dz++) {
+      for (let dx = -rad; dx <= rad; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dz)) !== rad) continue;
+        const x = ix + dx;
+        const z = iz + dz;
+        if (x < 0 || z < 0 || x >= NAV_N || z >= NAV_N) continue;
+        if (isBlocked(camp, cw(x), cw(z))) continue;
+        const d = dx * dx + dz * dz;
+        if (d < bd) {
+          bd = d;
+          best = { ix: x, iz: z };
+        }
+      }
+    }
+    if (best) return best;
+  }
+  return null;
+}
+
+/** A* route on a coarse grid. Returns { ok, points } from the walker to the target. */
+export function findPath(camp, fromX, fromZ, toX, toZ) {
+  const s = nearestFree(camp, cn(fromX), cn(fromZ));
+  const g = nearestFree(camp, cn(toX), cn(toZ));
+  if (!s || !g) return { ok: false, points: [] };
+  navGen += 1;
+  const gen = navGen;
+  const heap = [];
+  const pushH = (f, i) => {
+    heap.push([f, i]);
+    let k = heap.length - 1;
+    while (k > 0) {
+      const p = (k - 1) >> 1;
+      if (heap[p][0] <= heap[k][0]) break;
+      const tmp = heap[p];
+      heap[p] = heap[k];
+      heap[k] = tmp;
+      k = p;
+    }
+  };
+  const popH = () => {
+    const top = heap[0];
+    const last = heap.pop();
+    if (heap.length) {
+      heap[0] = last;
+      let k = 0;
+      for (;;) {
+        const l = k * 2 + 1;
+        const r = l + 1;
+        let m = k;
+        if (l < heap.length && heap[l][0] < heap[m][0]) m = l;
+        if (r < heap.length && heap[r][0] < heap[m][0]) m = r;
+        if (m === k) break;
+        const tmp = heap[m];
+        heap[m] = heap[k];
+        heap[k] = tmp;
+        k = m;
+      }
+    }
+    return top;
+  };
+  const hcost = (ix, iz) => {
+    const dx = Math.abs(ix - g.ix);
+    const dz = Math.abs(iz - g.iz);
+    return dx + dz + (Math.SQRT2 - 2) * Math.min(dx, dz);
+  };
+  const start = s.iz * NAV_N + s.ix;
+  const goal = g.iz * NAV_N + g.ix;
+  navStamp[start] = gen;
+  navCame[start] = -1;
+  navG[start] = 0;
+  pushH(hcost(s.ix, s.iz), start);
+  let found = false;
+  while (heap.length) {
+    const cur = popH()[1];
+    if (cur === goal) {
+      found = true;
+      break;
+    }
+    const cx = cur % NAV_N;
+    const cz = (cur / NAV_N) | 0;
+    const cg = navG[cur];
+    for (let dz = -1; dz <= 1; dz++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dz) continue;
+        const nx = cx + dx;
+        const nz = cz + dz;
+        if (nx < 0 || nz < 0 || nx >= NAV_N || nz >= NAV_N) continue;
+        const wx = cw(nx);
+        const wz = cw(nz);
+        if (isBlocked(camp, wx, wz)) continue;
+        if (dx && dz && (isBlocked(camp, wx, cw(cz)) || isBlocked(camp, cw(cx), wz))) continue; // no corner cutting
+        const ni = nz * NAV_N + nx;
+        const ng = cg + (dx && dz ? Math.SQRT2 : 1);
+        if (navStamp[ni] !== gen || ng < navG[ni]) {
+          navStamp[ni] = gen;
+          navG[ni] = ng;
+          navCame[ni] = cur;
+          pushH(ng + hcost(nx, nz), ni);
+        }
+      }
+    }
+  }
+  if (!found) return { ok: false, points: [] };
+  const cells = [];
+  for (let c = goal; c !== -1; c = navCame[c]) cells.push(c);
+  cells.reverse();
+  const pts = cells.map((c) => ({ x: cw(c % NAV_N), z: cw((c / NAV_N) | 0) }));
+  const clearLine = (ax, az, bx, bz) => {
+    const d = Math.hypot(bx - ax, bz - az);
+    const n = Math.max(1, Math.ceil(d / 0.3));
+    for (let k = 1; k < n; k++) if (isBlocked(camp, ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n)) return false;
+    return true;
+  };
+  // straighten the grid route: from each point jump to the furthest point still in sight
+  const out = [];
+  let i = Math.hypot(pts[0].x - fromX, pts[0].z - fromZ) < NAV.cell ? 1 : 0;
+  let cx = fromX;
+  let cz = fromZ;
+  while (i < pts.length) {
+    let j = pts.length - 1;
+    while (j > i && !clearLine(cx, cz, pts[j].x, pts[j].z)) j -= 1;
+    out.push(pts[j]);
+    cx = pts[j].x;
+    cz = pts[j].z;
+    i = j + 1;
+  }
+  // finish at the exact requested point when it can be stood on
+  const tx = clampN(toX, NAV.min + 0.5, ISO.bankX - 0.05);
+  const tz = clampN(toZ, NAV.min + 0.5, NAV.max - 0.5);
+  if (!isBlocked(camp, tx, tz)) {
+    if (!out.length) {
+      if (Math.hypot(tx - fromX, tz - fromZ) > 0.2) out.push({ x: tx, z: tz });
+    } else if (clearLine(cx, cz, tx, tz)) {
+      const last = out[out.length - 1];
+      if (Math.hypot(last.x - tx, last.z - tz) < 1.6) out[out.length - 1] = { x: tx, z: tz };
+      else out.push({ x: tx, z: tz });
+    }
+  }
+  return { ok: true, points: out };
+}
+
+// ---------------------------------------------------------------- hero (the main character)
+
+function tileStand(tile) {
+  const r = ISO.wallRadius - 1.35;
+  return { x: Math.cos(tile.angle) * r, z: Math.sin(tile.angle) * r };
+}
+function heroTreeSpot(t) {
+  const d = Math.hypot(t.x, t.z) || 1;
+  const r = 0.68 + 0.5 * t.s + 0.6;
+  return { x: t.x - (t.x / d) * r, z: t.z - (t.z / d) * r };
+}
+function heroStackStand() {
+  return { x: ISO.stackPos.x + 1.9, z: ISO.stackPos.z + 1.7 };
+}
+function heroRackStand() {
+  return { x: ISO.rackPos.x + 1.9, z: ISO.rackPos.z + 1.7 };
+}
+
+const HERO_ACTIONS = new Set(['move', 'chop', 'stack', 'fish', 'furnace', 'tile']);
+
+/**
+ * Player command for the hero. Types: move {x, z}, chop {tree}, stack, fish {z},
+ * furnace, tile {index}. Sets the walk route. Returns { ok, reason? }.
+ */
+export function commandHero(camp, cmd) {
+  if (camp.phase !== 'running') return { ok: false, reason: 'over' };
+  const h = camp.hero;
+  if (!cmd || !HERO_ACTIONS.has(cmd.type)) return { ok: false, reason: 'bad' };
+  let dest;
+  let action;
+  if (cmd.type === 'move') {
+    dest = { x: cmd.x, z: cmd.z };
+    action = { type: 'move' };
+  } else if (cmd.type === 'chop') {
+    const t = TREES[cmd.tree];
+    if (!t) return { ok: false, reason: 'tree' };
+    dest = heroTreeSpot(t);
+    action = { type: 'chop', tree: t.i };
+  } else if (cmd.type === 'stack') {
+    dest = h.carry === 'fish' ? heroRackStand() : heroStackStand();
+    action = { type: 'stack' };
+  } else if (cmd.type === 'fish') {
+    dest = { x: ISO.bankX - 0.05, z: clampN(cmd.z == null ? h.z : cmd.z, ISO.bankZ - 2.4, ISO.bankZ + 2.4) };
+    action = { type: 'fish' };
+  } else if (cmd.type === 'furnace') {
+    dest = { x: ISO.furnacePos.x + 2.15, z: ISO.furnacePos.z + 0.6 };
+    action = { type: 'furnace' };
+  } else {
+    const tile = camp.tiles[cmd.index];
+    if (!tile) return { ok: false, reason: 'tile' };
+    dest = tileStand(tile);
+    action = { type: 'tile', index: tile.i };
+  }
+  const path = findPath(camp, h.x, h.z, dest.x, dest.z);
+  if (!path.ok || !path.points.length) return { ok: false, reason: 'path' };
+  h.path = path.points;
+  h.action = action;
+  h.state = 'walk';
+  h.t = 0;
+  camp.events.push({ type: 'order', to: cmd.type });
+  return { ok: true };
+}
+
+function heroArrive(camp) {
+  const h = camp.hero;
+  const a = h.action;
+  if (!a || a.type === 'move') {
+    h.action = null;
+    h.state = 'idle';
+    return;
+  }
+  if (a.type === 'chop') {
+    h.state = 'chop';
+    h.t = ISO.heroChopTime;
+    camp.events.push({ type: 'chop', x: h.x, z: h.z });
+    return;
+  }
+  if (a.type === 'stack') {
+    if (!h.carry) {
+      h.action = null;
+      h.state = 'idle';
+      return;
+    }
+    h.state = 'drop';
+    h.t = ISO.heroDropTime;
+    return;
+  }
+  if (a.type === 'fish') {
+    h.state = 'fish';
+    h.t = ISO.heroFishTime;
+    camp.events.push({ type: 'cast', x: h.x, z: h.z });
+    return;
+  }
+  if (a.type === 'furnace') {
+    h.action = null;
+    h.state = 'idle';
+    const lvl = camp.furnaceLevel;
+    if (camp.stack.logs > 0) {
+      camp.stack.logs -= 1;
+      camp.heat = Math.min(ISO.heatMax, camp.heat + ISO.burnHeat + 2 * (lvl - 1));
+      camp.burnFlash = 1;
+      camp.events.push({ type: 'feed', x: ISO.furnacePos.x, z: ISO.furnacePos.z });
+    } else {
+      camp.events.push({ type: 'empty', x: ISO.furnacePos.x, z: ISO.furnacePos.z });
+    }
+    return;
+  }
+  // tile: build a free tile or a broken one, repair a damaged built tile
+  const tile = camp.tiles[a.index];
+  h.action = null;
+  h.state = 'idle';
+  if (!tile) return;
+  if (!tile.built) {
+    if (!tile.order) {
+      if (camp.money < ISO.wallCost) {
+        camp.events.push({ type: 'poor' });
+        return;
+      }
+      camp.money -= ISO.wallCost;
+      tile.order = true;
+      camp.wallOrder = tile.i;
+      camp.events.push({ type: 'pad', id: 'wall', cost: ISO.wallCost });
+    }
+    a.countsNew = !tile.broken;
+    h.action = a;
+    h.state = 'build';
+    h.t = ISO.heroBuildTime;
+    camp.events.push({ type: 'work', x: tile.x, z: tile.z });
+    return;
+  }
+  if (tile.hp < ISO.tileHp) {
+    h.action = a;
+    h.state = 'repair';
+    h.t = ISO.heroRepairTime;
+    camp.events.push({ type: 'work', x: tile.x, z: tile.z });
+  }
+}
+
+function heroFinish(camp) {
+  const h = camp.hero;
+  const a = h.action;
+  const st = h.state;
+  h.t = 0;
+  if (st === 'chop') {
+    h.carry = 'log';
+    h.state = 'idle';
+    h.action = null;
+    camp.events.push({ type: 'chopDone', x: h.x, z: h.z });
+    return;
+  }
+  if (st === 'drop') {
+    const what = h.carry;
+    h.carry = null;
+    h.action = null;
+    h.state = 'idle';
+    if (what === 'log') addLog(camp);
+    else if (what === 'fish') addFish(camp);
+    else camp.events.push({ type: 'empty' });
+    return;
+  }
+  if (st === 'fish') {
+    h.carry = 'fish';
+    h.action = { type: 'stack' };
+    const dest = heroRackStand();
+    const p = findPath(camp, h.x, h.z, dest.x, dest.z);
+    h.path = p.ok ? p.points : [];
+    h.state = 'walk';
+    camp.events.push({ type: 'catch', x: h.x, z: h.z });
+    return;
+  }
+  if (st === 'build' || st === 'repair') {
+    const tile = a && camp.tiles[a.index];
+    h.action = null;
+    h.state = 'idle';
+    if (!tile) return;
+    if (st === 'repair') {
+      tile.hp = Math.min(ISO.tileHp, tile.hp + 1);
+      camp.events.push({ type: 'repair', x: tile.x, z: tile.z });
+      if (tile.hp < ISO.tileHp && tile.built) {
+        // keep working on the same tile until it is whole again
+        h.action = a;
+        h.state = 'repair';
+        h.t = ISO.heroRepairTime;
+      }
+    } else {
+      tile.built = true;
+      tile.broken = false;
+      tile.order = false;
+      tile.hp = ISO.tileHp;
+      if (a.countsNew) camp.wallBuilt += 1;
+      if (camp.wallOrder === tile.i) camp.wallOrder = null;
+      camp.events.push({ type: 'wall', x: tile.x, z: tile.z });
+    }
+  }
+}
+
+function updateHero(camp, dt, speed) {
+  const h = camp.hero;
+  h.bob += dt;
+  if (h.state === 'idle') return;
+  if (h.state === 'walk') {
+    let move = speed * dt;
+    while (move > 0 && h.path.length) {
+      const p = h.path[0];
+      const dx = p.x - h.x;
+      const dz = p.z - h.z;
+      const d = Math.hypot(dx, dz);
+      if (d < 0.05) {
+        h.path.shift();
+        continue;
+      }
+      h.facing = Math.atan2(dx, dz);
+      const s = Math.min(d, move);
+      h.x += (dx / d) * s;
+      h.z += (dz / d) * s;
+      move -= s;
+      if (s >= d - 1e-6) h.path.shift();
+    }
+    if (!h.path.length) heroArrive(camp);
+    return;
+  }
+  h.t -= dt;
+  if (h.t > 0) return;
+  heroFinish(camp);
+}
+
+// ---------------------------------------------------------------- helpers and delivery
 
 function setGo(w, state, x, z) {
   w.state = state;
@@ -305,10 +731,7 @@ function pickTree(camp, w) {
   setGo(w, 'toTree', p.x, p.z);
 }
 
-function deliverLog(camp, w) {
-  w.carry = null;
-  w.tree = null;
-  w.state = 'seek';
+function addLog(camp) {
   camp.stack.logs = Math.min(stackCap(camp), camp.stack.logs + 1);
   camp.logsDelivered += 1;
   camp.money += ISO.logValue;
@@ -316,9 +739,14 @@ function deliverLog(camp, w) {
   camp.events.push({ type: 'log', x: ISO.stackPos.x, z: ISO.stackPos.z });
 }
 
-function deliverFish(camp, w) {
+function deliverLog(camp, w) {
   w.carry = null;
+  w.tree = null;
   w.state = 'seek';
+  addLog(camp);
+}
+
+function addFish(camp) {
   camp.rack.fish = Math.min(rackCap(camp), camp.rack.fish + 1);
   camp.fishDelivered += 1;
   camp.food += 1;
@@ -331,6 +759,12 @@ function deliverFish(camp, w) {
     camp.events.push({ type: 'stew', x: ISO.furnacePos.x, z: ISO.furnacePos.z });
   }
   camp.events.push({ type: 'fish', x: ISO.rackPos.x, z: ISO.rackPos.z });
+}
+
+function deliverFish(camp, w) {
+  w.carry = null;
+  w.state = 'seek';
+  addFish(camp);
 }
 
 function needBuild(camp) {
@@ -370,11 +804,6 @@ function assignBuilder(camp) {
   best.task = { index: tile.i, kind: need.kind, phase: 'go', t: 0 };
   const p = tileStand(tile);
   setGo(best, 'task', p.x, p.z);
-}
-
-function tileStand(tile) {
-  const r = ISO.wallRadius - 1.35;
-  return { x: Math.cos(tile.angle) * r, z: Math.sin(tile.angle) * r };
 }
 
 function updateWorker(camp, w, dt, speed) {
@@ -580,8 +1009,10 @@ export function updateIsoCamp(camp, dt) {
   }
 
   assignBuilder(camp);
-  const speed = ISO.walkSpeed * (camp.heat < 15 ? ISO.coldSlow : 1);
+  const cold = camp.heat < 15 ? ISO.coldSlow : 1;
+  const speed = ISO.walkSpeed * cold;
   for (const w of camp.workers) updateWorker(camp, w, dt, speed);
+  updateHero(camp, dt, ISO.heroSpeed * cold);
   for (const b of camp.bears) updateBear(camp, b, dt);
   for (let i = camp.bears.length - 1; i >= 0; i--) {
     if (camp.bears[i].done) {
