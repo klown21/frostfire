@@ -72,3 +72,34 @@ test('the game still works when storage is missing or throws', () => {
   assert.equal(none.installHintSeen(), false);
   assert.doesNotThrow(() => none.setInstallHintSeen());
 });
+
+test('camp progress and the mock store state are saved as plain JSON and read back', () => {
+  const storage = memoryStorage();
+  const store = createStore(storage);
+  assert.equal(store.campProgress(), null);
+  assert.equal(store.monetizeState(), null);
+
+  const progress = { wood: 4, food: 2, medicine: 1, rescued: 3, upgrades: { beds: 1, firepit: 0, storage: 2 } };
+  store.setCampProgress(progress);
+  assert.deepEqual(createStore(storage).campProgress(), progress);
+
+  const money = { owned: ['skin_ember', 'skin_aurora'], skin: 'skin_aurora', vehicle: 'vehicle_snowcat', removeAds: false };
+  store.setMonetizeState(money);
+  assert.deepEqual(createStore(storage).monetizeState(), money);
+  assert.match(storage.data.get('frostfire.camp'), /"wood":4/);
+  assert.match(storage.data.get('frostfire.monetize'), /"skin_aurora"/);
+});
+
+test('broken or non-object saved camp and store data is ignored', () => {
+  assert.equal(createStore(memoryStorage({ 'frostfire.camp': '{oops' })).campProgress(), null);
+  assert.equal(createStore(memoryStorage({ 'frostfire.monetize': 'nope' })).monetizeState(), null);
+  assert.equal(createStore(memoryStorage({ 'frostfire.camp': '42' })).campProgress(), null);
+});
+
+test('camp progress and the mock store state survive missing or broken storage', () => {
+  const none = createStore(undefined);
+  assert.doesNotThrow(() => none.setCampProgress({ wood: 1 }));
+  assert.equal(none.campProgress(), null);
+  assert.doesNotThrow(() => none.setMonetizeState({ owned: [] }));
+  assert.equal(none.monetizeState(), null);
+});
