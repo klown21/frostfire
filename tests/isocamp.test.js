@@ -117,7 +117,7 @@ test('pad purchase takes the cost, raises the price and hires a worker', () => {
   assert.deepEqual(buyPad(camp, 'worker'), { ok: false, reason: 'max' });
   assert.equal(canBuyPad(camp, 'worker'), false);
   // every pad id is known and has an icon and a name in the shell
-  assert.deepEqual([...PAD_IDS].sort(), ['fishing', 'furnace', 'stack', 'wall', 'worker']);
+  assert.deepEqual([...PAD_IDS].sort(), ['chop', 'deliver', 'fishing', 'foreman', 'furnace', 'haul', 'stack', 'tender', 'wall', 'worker']);
   for (const id of PAD_IDS) assert.ok(ISO.pads[id], `pad ${id} has a ground position`);
 });
 
@@ -534,6 +534,11 @@ test('the hero catches a fish at the river and brings it to the rack', () => {
   run(camp, 25, (c) => c.hero.state === 'fish');
   assert.equal(camp.hero.state, 'fish', 'the hero fishes at the bank');
   assert.ok(camp.hero.x > ISO.wallRadius, 'the hero is outside the palisade at the river');
+  // without the auto-deliver upgrade the hero waits with the fish until the player taps the rack
+  run(camp, 25, (c) => c.hero.carry === 'fish');
+  assert.equal(camp.fishDelivered, 0, 'no delivery without a second tap');
+  assert.equal(camp.hero.state, 'idle');
+  assert.deepEqual(commandHero(camp, { type: 'stack' }), { ok: true }, 'tap the rack to send the fish in');
   run(camp, 25, (c) => c.fishDelivered >= 1);
   assert.equal(camp.fishDelivered, 1, 'one fish caught');
   assert.equal(camp.food, 1, 'the fish is food');
@@ -642,4 +647,200 @@ test('the route walks around the fence, trees and the river, and a full palisade
   // an unknown tile or a finished camp refuses quietly
   assert.equal(commandHero(camp, { type: 'tile', index: 99 }).ok, false);
   assert.equal(commandHero(camp, { type: 'dance' }).ok, false);
+});
+
+// ---------------------------------------------------------------- automation upgrades
+
+test('automation prices climb along the upgrade ladder and each upgrade is one-time', () => {
+  const camp = createIsoCamp(seeded(13));
+  const ladder = ['deliver', 'chop', 'tender', 'haul', 'foreman'];
+  const costs = ladder.map((id) => padCost(camp, id));
+  assert.deepEqual(costs, [ISO.autoDeliverCost, ISO.autoChopCost, ISO.tenderCost, ISO.haulCost, ISO.foremanCost]);
+  for (let i = 1; i < costs.length; i++) assert.ok(costs[i] > costs[i - 1], 'each next upgrade costs more');
+  assert.ok(ISO.autoDeliverCost > 0 && ISO.autoDeliverCost <= 30, 'auto-deliver is a cheap early upgrade');
+  assert.equal(padCost(camp, 'fishing'), ISO.fishingCost, 'auto-fish has a clear price');
+  camp.money = 5000;
+  for (const id of ladder) {
+    assert.equal(buyPad(camp, id).ok, true);
+    assert.equal(padCost(camp, id), null, `${id} is one-time`);
+    assert.deepEqual(buyPad(camp, id), { ok: false, reason: 'max' });
+  }
+  for (const id of ladder) assert.ok(ISO.pads[id], `pad ${id} has a ground position`);
+});
+
+test('auto-deliver is locked at first, then the hero brings logs and fish in without a second tap', () => {
+  const camp = createIsoCamp(seeded(11));
+  assert.equal(camp.deliver, false, 'no auto-deliver at the start');
+  assert.equal(padCost(camp, 'deliver'), ISO.autoDeliverCost);
+  // locked: chop a tree and wait; the log stays in the hero's hands
+  assert.equal(commandHero(camp, { type: 'chop', tree: WORK_TREES[0].i }).ok, true);
+  run(camp, 25, (c) => c.hero.carry === 'log');
+  run(camp, 6);
+  assert.equal(camp.hero.carry, 'log', 'no auto-deliver yet');
+  assert.equal(camp.logsDelivered, 0);
+  // buy it with coins
+  camp.money = 60;
+  assert.deepEqual(buyPad(camp, 'deliver'), { ok: true, cost: ISO.autoDeliverCost });
+  assert.equal(camp.deliver, true);
+  assert.equal(camp.money, 60 - ISO.autoDeliverCost);
+  assert.equal(padCost(camp, 'deliver'), null, 'one-time upgrade');
+  // drop the held log by hand, then chop again: this time the log walks itself to the stack
+  assert.equal(commandHero(camp, { type: 'stack' }).ok, true);
+  run(camp, 20, (c) => c.logsDelivered >= 1);
+  assert.equal(camp.logsDelivered, 1);
+  assert.equal(commandHero(camp, { type: 'chop', tree: WORK_TREES[0].i }).ok, true);
+  run(camp, 25, (c) => c.logsDelivered >= 2);
+  assert.equal(camp.logsDelivered, 2, 'the hero carried the log to the stack with no second tap');
+  assert.equal(camp.hero.state, 'idle');
+  // fish: one tap on the river, the hero takes the fish to the rack alone
+  const fish0 = camp.fishDelivered;
+  assert.equal(commandHero(camp, { type: 'fish', z: -2 }).ok, true);
+  run(camp, 30, (c) => c.fishDelivered >= fish0 + 1);
+  assert.equal(camp.fishDelivered, fish0 + 1, 'the hero delivered the fish with no second tap');
+});
+
+test('auto-chop is locked at first, then the hero keeps chopping the nearest tree with no tap', () => {
+  const camp = createIsoCamp(seeded(12));
+  assert.equal(camp.chop, false, 'no auto-chop at the start');
+  run(camp, 10);
+  assert.equal(camp.hero.state, 'idle', 'an idle hero does not chop on his own yet');
+  assert.equal(camp.hero.carry, null);
+  camp.money = 100;
+  assert.deepEqual(buyPad(camp, 'chop'), { ok: true, cost: ISO.autoChopCost });
+  assert.equal(camp.chop, true);
+  assert.equal(camp.money, 100 - ISO.autoChopCost);
+  assert.equal(padCost(camp, 'chop'), null);
+  // no command: the hero walks to a tree and chops it
+  run(camp, 25, (c) => c.hero.carry === 'log');
+  assert.equal(camp.hero.carry, 'log', 'the hero chopped a tree with no tap');
+  assert.ok(camp.hero.state === 'chop' || camp.hero.state === 'idle');
+  // with empty hands and auto-deliver the hero also drops the log and starts the next tree
+  camp.money = 100;
+  buyPad(camp, 'deliver');
+  assert.equal(commandHero(camp, { type: 'stack' }).ok, true);
+  run(camp, 45, (c) => c.logsDelivered >= 2);
+  assert.ok(camp.logsDelivered >= 2, 'the hero kept chopping and stacking with no tap');
+  assert.ok(camp.hero.state !== 'idle' || camp.hero.carry === 'log', 'the hero is busy on the next tree');
+});
+
+test('auto-haul is locked at first, then a haul helper carries logs from the tree pile to the stack', () => {
+  const camp = createIsoCamp(seeded(14));
+  assert.equal(camp.haul, false, 'no auto-haul at the start');
+  assert.equal(camp.workers.length, 0, 'no helper at the start');
+  assert.equal(padCost(camp, 'haul'), ISO.haulCost);
+  camp.money = 400;
+  assert.equal(buyPad(camp, 'chop').ok, true);
+  assert.equal(buyPad(camp, 'haul').ok, true);
+  assert.equal(camp.haul, true);
+  assert.equal(camp.money, 400 - ISO.autoChopCost - ISO.haulCost);
+  assert.equal(padCost(camp, 'haul'), null);
+  assert.equal(camp.workers.filter((w) => w.job === 'haul').length, 1, 'one haul helper came with the pad');
+  // no tap at all: the hero chops and drops logs on the pile, the haul helper carries them in
+  run(camp, 40, (c) => c.logsDelivered >= 2);
+  assert.ok(camp.logsDelivered >= 2, 'logs arrived at the stack with no taps');
+  assert.ok(camp.earned >= 2 * ISO.logValue, 'the haul paid money');
+  // the hero never carried a log: the helper did the carrying
+  assert.equal(camp.hero.carry, null, 'the hero keeps chopping instead of carrying');
+  assert.equal(camp.workers.length, 1, 'still one haul helper');
+});
+
+test('furnace tender is locked at first, then the furnace feeds itself from the stack and the heat holds', () => {
+  const off = createIsoCamp(seeded(15));
+  off.workers.length = 0;
+  off.bears = [];
+  off.bearTimer = 9999;
+  off.stack.logs = 5;
+  off.burnTimer = 99;
+  off.heat = 70;
+  run(off, 10);
+  assert.ok(off.heat < 65, 'without the tender the heat keeps dropping');
+  assert.equal(off.stack.logs, 5, 'nobody fed the furnace');
+  const camp = createIsoCamp(seeded(15));
+  camp.workers.length = 0;
+  camp.bears = [];
+  camp.bearTimer = 9999;
+  assert.equal(camp.tender, false);
+  assert.equal(padCost(camp, 'tender'), ISO.tenderCost);
+  camp.money = 100;
+  assert.deepEqual(buyPad(camp, 'tender'), { ok: true, cost: ISO.tenderCost });
+  assert.equal(camp.tender, true);
+  assert.equal(camp.money, 100 - ISO.tenderCost);
+  assert.equal(padCost(camp, 'tender'), null);
+  camp.stack.logs = 10;
+  camp.burnTimer = 99;
+  camp.heat = 70;
+  run(camp, 30);
+  assert.ok(camp.heat > 75, 'the tender kept the heat up without a tap');
+  assert.ok(camp.stack.logs < 10, 'the tender burned logs from the stack');
+  assert.ok(camp.events.some((e) => e.type === 'feed'));
+  // when the stack is empty the heat falls again: the tender needs wood
+  camp.stack.logs = 0;
+  const hot = camp.heat;
+  run(camp, 5);
+  assert.ok(camp.heat < hot, 'no logs, no heat');
+});
+
+test('the foreman is locked at first, then the foreman repairs tiles, speeds helpers and adds delivery pay', () => {
+  const camp = createIsoCamp(seeded(16));
+  assert.equal(camp.foreman, false);
+  assert.equal(padCost(camp, 'foreman'), ISO.foremanCost);
+  camp.money = 300;
+  assert.deepEqual(buyPad(camp, 'foreman'), { ok: true, cost: ISO.foremanCost });
+  assert.equal(camp.foreman, true);
+  assert.equal(camp.money, 300 - ISO.foremanCost);
+  assert.equal(padCost(camp, 'foreman'), null);
+  assert.equal(camp.workers.filter((w) => w.job === 'foreman').length, 1, 'the foreman walks the yard');
+  // deliveries pay extra with a foreman on the payroll
+  assert.equal(commandHero(camp, { type: 'chop', tree: WORK_TREES[0].i }).ok, true);
+  run(camp, 25, (c) => c.hero.carry === 'log');
+  assert.equal(commandHero(camp, { type: 'stack' }).ok, true);
+  run(camp, 25, (c) => c.logsDelivered >= 1);
+  assert.equal(camp.logsDelivered, 1);
+  assert.equal(camp.earned, ISO.logValue + ISO.foremanBonus, 'the foreman adds a bonus per delivery');
+  // the foreman repairs a damaged wall tile by himself, with no tap
+  camp.tiles[1].hp = 1;
+  run(camp, 25, (c) => c.tiles[1].hp === ISO.tileHp);
+  assert.equal(camp.tiles[1].hp, ISO.tileHp, 'the foreman repaired the tile');
+  assert.equal(camp.tiles[1].built, true);
+});
+
+test('a fully automated camp keeps producing with no taps for 60 s and the heat holds', () => {
+  const camp = createIsoCamp(seeded(17));
+  camp.money = 3000;
+  for (const id of ['deliver', 'chop', 'tender', 'haul', 'fishing', 'foreman', 'stack', 'furnace', 'worker']) {
+    assert.equal(buyPad(camp, id).ok, true, `${id} bought`);
+  }
+  const money = camp.money;
+  let t = 0;
+  while (t < 60 && camp.phase === 'running') {
+    updateIsoCamp(camp, DT);
+    t += DT;
+  }
+  assert.equal(camp.phase, 'running', 'the camp stays alive');
+  assert.ok(camp.logsDelivered >= 4, 'wood kept arriving with no taps');
+  assert.ok(camp.fishDelivered >= 1, 'fish kept arriving with no taps');
+  assert.ok(camp.heat > 60, 'the furnace tender held the heat');
+  assert.ok(camp.money > money, 'the camp earned money on its own');
+  assert.ok(camp.workers.length >= 4, 'helpers and the foreman are on the job');
+});
+
+test('manual taps still work after automation: the player can move the hero, build a tile and fish by hand', () => {
+  const camp = createIsoCamp(seeded(18));
+  camp.money = 3000;
+  for (const id of ['deliver', 'chop', 'tender', 'haul', 'fishing', 'foreman']) buyPad(camp, id);
+  run(camp, 5);
+  // a tap overrides the automatic work: the hero goes where the player taps
+  assert.equal(commandHero(camp, { type: 'move', x: -3.0, z: -1.0 }).ok, true);
+  run(camp, 0.4);
+  assert.equal(camp.hero.state, 'walk', 'the hero takes the player order');
+  // the player can still send the hero to build the front wall tile by hand
+  run(camp, 20, (c) => c.hero.state === 'idle' || c.hero.action);
+  assert.equal(commandHero(camp, { type: 'tile', index: 0 }).ok, true);
+  run(camp, 25, (c) => c.tiles[0].built);
+  assert.equal(camp.tiles[0].built, true, 'the hero built the tile on a player tap');
+  // and the player can still fish by hand
+  const fish0 = camp.fishDelivered;
+  assert.equal(commandHero(camp, { type: 'fish', z: 0 }).ok, true);
+  run(camp, 30, (c) => c.fishDelivered > fish0);
+  assert.ok(camp.fishDelivered > fish0, 'the hero fished on a player tap');
 });
