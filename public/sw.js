@@ -9,7 +9,7 @@
 // The waiting worker takes over on the next launch (or when the player taps the note).
 
 const VERSION = '1.3.0';
-const BUILD = 'af628f2ef2';
+const BUILD = 'eac6286421';
 const CACHE = `frostfire-shell-${VERSION}-${BUILD}`;
 
 // Every file of the game shell, relative to the site root (public/). sw.js itself is not listed.
@@ -30,6 +30,7 @@ const ASSETS = [
   './src/monetize.js',
   './src/pwa.js',
   './src/rescue-render.js',
+  './src/rescue-shell.js',
   './src/rescue.js',
   './src/render.js',
   './src/rules.js',
