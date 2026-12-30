@@ -6,9 +6,15 @@
   <meta name="theme-color" content="#071226">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Frostfire">
+  <meta name="application-name" content="Frostfire">
   <meta name="description" content="Frostfire: a one-thumb icy survival game. Chop wood, ice fish and rescue your friends to keep the camp alive until dawn.">
   <title>Frostfire</title>
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -66,12 +72,33 @@
           <p id="over-hint" class="small hint-small"></p>
         </section>
       </div>
+
+      <button id="update-note" class="update-note" type="button" hidden>
+        <b>✨ Update ready</b>
+        <span>Tap to reload now, or reopen the app next time</span>
+      </button>
+
+      <div id="install-hint" class="install-hint" role="dialog" aria-label="Add Frostfire to your Home screen" hidden>
+        <button id="install-close" class="hint-close" type="button" aria-label="Close">✕</button>
+        <p class="hint-title">Add Frostfire to your Home screen</p>
+        <ol class="hint-steps">
+          <li><span class="hint-n">1</span><span>Tap the <b>Share</b> button <svg class="glyph" viewBox="0 0 12 16" aria-hidden="true"><path d="M6 10.5V1.4M3.2 4.2 6 1.4l2.8 2.8M2 7.2v6.4a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V7.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg> in the toolbar.</span></li>
+          <li><span class="hint-n">2</span><span>Tap <b>Add to Home Screen</b> <svg class="glyph plus" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.2" y="1.2" width="13.6" height="13.6" rx="3.4" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 4.4v7.2M4.4 8h7.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg> in the list.</span></li>
+          <li><span class="hint-n">3</span><span>Tap <b>Add</b>. Frostfire then opens from your Home screen.</span></li>
+        </ol>
+        <button id="install-ok" class="btn-hint" type="button">Got it</button>
+      </div>
     </main>
 
     <footer id="controls">
       <button id="swap-btn" class="swap-btn" type="button" hidden>⏭ Swap task <span id="swap-count">1</span></button>
-      <div id="task-label" class="task-label"></div>
-      <span class="kbd-hint">Enter: start · Space: swap</span>
+      <div class="foot-info">
+        <div id="task-label" class="task-label"></div>
+        <div class="foot-meta">
+          <span id="version-label" class="version-label">v1.1.0</span>
+          <span class="kbd-hint">Enter: start · Space: swap</span>
+        </div>
+      </div>
     </footer>
   </div>
 
