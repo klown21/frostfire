@@ -8,7 +8,10 @@ import {
   WORK_TREES,
   buyPad,
   canBuyPad,
+  commandHero,
   createIsoCamp,
+  findPath,
+  isBlocked,
   doubleHaul,
   drainIsoEvents,
   finishIsoCamp,
@@ -45,13 +48,15 @@ function rich(extra = 500) {
 
 // ---------------------------------------------------------------- harvest and stacking
 
-test('workers chop trees, carry logs back and stack them, and each delivery pays money', () => {
-  const camp = createIsoCamp(seeded(11));
+test('a helper worker chops trees, carries logs back and stacks them, and each delivery pays money', () => {
+  const camp = rich(100);
+  assert.equal(camp.workers.length, 0, 'no helper at the start');
+  assert.deepEqual(buyPad(camp, 'worker'), { ok: true, cost: ISO.workerCost });
+  assert.equal(camp.workers.length, 1, 'one helper hired on the worker pad');
   const start = camp.money;
-  assert.equal(camp.workers.length, ISO.startWorkers);
-  run(camp, 25, (c) => c.logsDelivered >= 3);
-  assert.ok(camp.logsDelivered >= 3, 'three logs delivered in 25 s');
-  assert.ok(camp.earned >= 3 * ISO.logValue, 'money came from the deliveries');
+  run(camp, 35, (c) => c.logsDelivered >= 2);
+  assert.ok(camp.logsDelivered >= 2, 'two logs delivered in 35 s');
+  assert.ok(camp.earned >= 2 * ISO.logValue, 'money came from the deliveries');
   assert.equal(camp.earned, camp.logsDelivered * ISO.logValue, 'no other income in this run');
   assert.equal(camp.money, start + camp.earned);
   // every delivered log is either on the stack or was burned by the furnace
@@ -65,18 +70,27 @@ test('workers chop trees, carry logs back and stack them, and each delivery pays
 
 test('the log stack stops growing at its cap, and the bigger-stacks pad raises the cap', () => {
   const camp = rich(300);
+  buyPad(camp, 'worker');
   assert.equal(stackCap(camp), ISO.stackBase);
   for (let i = 0; i < 10; i++) buyPad(camp, 'stack');
   assert.equal(camp.stackLevel, ISO.stackMaxLevel);
   assert.equal(stackCap(camp), ISO.stackBase + (ISO.stackMaxLevel - 1) * ISO.stackPerLevel);
   assert.equal(padCost(camp, 'stack'), null, 'maxed out');
   assert.deepEqual(buyPad(camp, 'stack'), { ok: false, reason: 'max' });
-  // a full stack stays full while deliveries still pay
+  // a full stack never overflows while deliveries still pay (the furnace only takes logs out)
   camp.stack.logs = stackCap(camp);
   const before = camp.logsDelivered;
   const money = camp.money;
-  run(camp, 25, (c) => c.logsDelivered >= before + 2);
-  assert.equal(camp.stack.logs, stackCap(camp), 'the full stack does not overflow');
+  let peak = 0;
+  let t = 0;
+  while (t < 40 && camp.phase === 'running' && camp.logsDelivered < before + 2) {
+    updateIsoCamp(camp, DT);
+    t += DT;
+    peak = Math.max(peak, camp.stack.logs);
+    assert.ok(camp.stack.logs <= stackCap(camp), 'the stack never overflows its cap');
+  }
+  assert.ok(camp.logsDelivered >= before + 2, 'deliveries kept coming while the stack was full');
+  assert.equal(peak, stackCap(camp), 'the stack sat at its cap');
   assert.ok(camp.money > money, 'deliveries still earn money when the stack is full');
 });
 
@@ -123,6 +137,7 @@ test('the furnace pad costs more per level and raises the furnace level', () => 
 
 test('the wall is built tile by tile: pay, mark the tile, a worker builds it, the next tile opens', () => {
   const camp = rich(200);
+  buyPad(camp, 'worker');
   const tiles = camp.tiles;
   assert.equal(tiles.length, ISO.wallCount);
   assert.equal(missingWalls(camp), ISO.wallCount - ISO.wallStartBuilt.length);
@@ -162,6 +177,8 @@ test('the wall is built tile by tile: pay, mark the tile, a worker builds it, th
 
 test('a polar bear attacks a wall tile, a worker repairs it, and the bear leaves', () => {
   const camp = rich(0);
+  camp.money = 100;
+  buyPad(camp, 'worker');
   camp.money = 0;
   const tile = camp.tiles[1];
   assert.equal(tile.built, true);
@@ -376,17 +393,53 @@ test('ice fishing pad sends a worker to the river: fish stack, food and money, a
 
 // ---------------------------------------------------------------- a calm camp and a long fair run
 
-test('an idle camp runs for a full minute without an unfair loss: bears come, damage is repaired', () => {
+test('a camp nobody tends cools down slowly, carries a warning window, and only freezes after about 56 s', () => {
   const camp = createIsoCamp(seeded(42));
   drainIsoEvents(camp);
-  run(camp, 60);
-  assert.equal(camp.phase, 'running', 'the camp survives the first minute with no input');
-  assert.ok(camp.logsDelivered >= 5, 'workers keep working');
-  assert.ok(camp.money > ISO.startMoney);
-  assert.ok(camp.bearsRepelled >= 1, 'at least one bear tested the wall and left');
-  assert.ok(camp.tiles.filter((t) => t.built).length >= ISO.wallStartBuilt.length, 'the wall is still standing');
-  assert.ok(camp.heat > 0, 'the furnace is still warm');
+  run(camp, 35);
+  assert.equal(camp.phase, 'running', 'no unfair early loss: the camp is still alive at 35 s');
+  assert.ok(camp.chill >= 0, 'the chill bar has not filled yet');
+  run(camp, 35, (c) => c.phase === 'over');
+  assert.equal(camp.phase, 'over');
+  assert.equal(camp.over, 'cold');
+  assert.ok(camp.time > 44 && camp.time < 70, 'the camp freezes between 44 s and 70 s with no input');
   assert.equal(typeof camp.earned, 'number');
+});
+
+test('the hero alone keeps the camp warm for a full minute: chop, stack, feed, chop again', () => {
+  const camp = createIsoCamp(seeded(42));
+  const nearTree = () => {
+    let best = null;
+    let bd = 1e9;
+    for (const t of WORK_TREES) {
+      const d = Math.hypot(t.x - camp.hero.x, t.z - camp.hero.z);
+      if (d < bd) {
+        bd = d;
+        best = t;
+      }
+    }
+    return best;
+  };
+  let t = 0;
+  let next = 0;
+  while (t < 60 && camp.phase === 'running') {
+    updateIsoCamp(camp, DT);
+    t += DT;
+    if (t >= next && camp.hero.state === 'idle') {
+      next = t + 0.4;
+      if (camp.hero.carry === 'log') {
+        if (camp.heat < 45 && camp.stack.logs > 0) commandHero(camp, { type: 'furnace' });
+        else commandHero(camp, { type: 'stack' });
+      } else if (camp.stack.logs > 0 && camp.heat < 40) commandHero(camp, { type: 'furnace' });
+      else commandHero(camp, { type: 'chop', tree: nearTree().i });
+    }
+  }
+  assert.equal(camp.phase, 'running', 'the hero alone keeps the camp alive for 60 s');
+  assert.ok(camp.logsDelivered >= 3, 'the hero stacked logs');
+  assert.ok(camp.money > ISO.startMoney, 'the hero earned money');
+  assert.ok(camp.fishDelivered === 0, 'no fish without tapping the river');
+  assert.equal(camp.workers.length, 0, 'still no helper hired');
+  assert.ok(camp.heat > 0 || camp.stack.logs > 0, 'the furnace stayed supplied');
 });
 
 test('a camp that keeps buying pads grows: more workers, fish, a full wall and a strong furnace', () => {
@@ -394,11 +447,11 @@ test('a camp that keeps buying pads grows: more workers, fish, a full wall and a
   camp.money += 200;
   const startWorkers = camp.workers.length;
   let guard = 0;
-  while (camp.phase === 'running' && guard < 3000 && camp.time < 150) {
+  while (camp.phase === 'running' && guard < 9000 && camp.time < 300) {
     updateIsoCamp(camp, DT);
     guard++;
     if (guard % 30 === 0) {
-      for (const id of ['furnace', 'worker', 'fishing', 'stack', 'wall']) {
+      for (const id of ['worker', 'furnace', 'stack', 'fishing', 'wall']) {
         if (canBuyPad(camp, id)) buyPad(camp, id);
       }
     }
@@ -429,4 +482,164 @@ test('the forest sits outside the wall and the river, and the work trees exist',
   assert.equal(camp.phase, 'over');
   assert.equal(camp.result.reason, 'left');
   assert.match(resultTitle(camp.result), /closed/i);
+});
+
+// ---------------------------------------------------------------- the main character (player control)
+
+test('the hero walks to a tapped point and stops there', () => {
+  const camp = createIsoCamp(seeded(1));
+  assert.ok(camp.hero, 'the camp has one main character');
+  assert.equal(camp.workers.length, 0, 'no helper workers at the start');
+  const start = { x: camp.hero.x, z: camp.hero.z };
+  assert.equal(camp.hero.state, 'idle');
+  assert.deepEqual(commandHero(camp, { type: 'move', x: -3.5, z: 3.5 }), { ok: true });
+  assert.equal(camp.hero.state, 'walk');
+  assert.ok(camp.hero.path.length > 0, 'the walk has a route');
+  run(camp, 12, (c) => c.hero.state === 'idle');
+  assert.equal(camp.hero.state, 'idle', 'the hero stops when it arrives');
+  assert.ok(Math.hypot(camp.hero.x + 3.5, camp.hero.z - 3.5) < 0.3, 'the hero reached the tapped spot');
+  assert.ok(Math.hypot(camp.hero.x - start.x, camp.hero.z - start.z) > 3, 'the hero really moved');
+  // a new walk command replaces the old route
+  commandHero(camp, { type: 'move', x: 2.0, z: 3.2 });
+  run(camp, 0.5);
+  commandHero(camp, { type: 'move', x: -2.0, z: 2.0 });
+  run(camp, 10, (c) => c.hero.state === 'idle');
+  assert.ok(Math.hypot(camp.hero.x + 2.0, camp.hero.z - 2.0) < 0.3, 'the last tap wins');
+});
+
+test('the hero chops a tree, carries one log to the stack, and the delivery pays money', () => {
+  const camp = createIsoCamp(seeded(2));
+  const tree = WORK_TREES[0];
+  const money = camp.money;
+  assert.deepEqual(commandHero(camp, { type: 'chop', tree: tree.i }), { ok: true });
+  run(camp, 25, (c) => c.hero.carry === 'log');
+  assert.equal(camp.hero.carry, 'log', 'the hero holds one log');
+  assert.equal(camp.logsDelivered, 0, 'nothing is delivered from the forest');
+  assert.equal(camp.money, money, 'chopping alone pays nothing');
+  assert.equal(camp.stack.logs, 0);
+  assert.deepEqual(commandHero(camp, { type: 'stack' }), { ok: true });
+  run(camp, 25, (c) => c.logsDelivered >= 1);
+  assert.equal(camp.logsDelivered, 1, 'one log delivered by hand');
+  assert.equal(camp.hero.carry, null, 'the hero has empty hands again');
+  assert.equal(camp.stack.logs, 1, 'the log is on the tower');
+  assert.equal(camp.money, money + ISO.logValue, 'the stack paid for the log');
+  assert.equal(camp.earned, ISO.logValue);
+  assert.equal(camp.hero.state, 'idle');
+});
+
+test('the hero catches a fish at the river and brings it to the rack', () => {
+  const camp = createIsoCamp(seeded(3));
+  const money = camp.money;
+  assert.deepEqual(commandHero(camp, { type: 'fish', z: -2 }), { ok: true });
+  run(camp, 25, (c) => c.hero.state === 'fish');
+  assert.equal(camp.hero.state, 'fish', 'the hero fishes at the bank');
+  assert.ok(camp.hero.x > ISO.wallRadius, 'the hero is outside the palisade at the river');
+  run(camp, 25, (c) => c.fishDelivered >= 1);
+  assert.equal(camp.fishDelivered, 1, 'one fish caught');
+  assert.equal(camp.food, 1, 'the fish is food');
+  assert.ok(camp.rack.fish >= 1, 'the fish shows on the rack');
+  assert.equal(camp.money, money + ISO.fishValue, 'the fish paid money');
+  assert.equal(camp.hero.carry, null);
+  assert.equal(camp.hero.state, 'idle');
+  assert.equal(camp.logsDelivered, 0, 'no wood without chopping');
+});
+
+test('the hero feeds the furnace a log and builds or repairs a wall tile by hand', () => {
+  const camp = createIsoCamp(seeded(4));
+  camp.stack.logs = 2;
+  camp.heat = 40;
+  camp.burnTimer = 99;
+  assert.deepEqual(commandHero(camp, { type: 'furnace' }), { ok: true });
+  run(camp, 12, (c) => c.stack.logs === 1);
+  assert.equal(camp.stack.logs, 1, 'one log went from the stack into the furnace');
+  assert.ok(camp.heat > 40, 'the furnace got warmer');
+  assert.equal(camp.hero.state, 'idle');
+  // build the free front tile by hand: the hero pays the tile price
+  const money = camp.money;
+  assert.deepEqual(commandHero(camp, { type: 'tile', index: 0 }), { ok: true });
+  run(camp, 15, (c) => c.tiles[0].built);
+  assert.equal(camp.tiles[0].built, true);
+  assert.equal(camp.tiles[0].hp, ISO.tileHp);
+  assert.equal(camp.money, money - ISO.wallCost, 'the hero paid the wall tile price');
+  assert.equal(camp.wallBuilt, 1);
+  assert.equal(camp.hero.state, 'idle');
+  // repair a damaged tile by hand (no second charge)
+  camp.tiles[1].hp = 1;
+  const after = camp.money;
+  assert.deepEqual(commandHero(camp, { type: 'tile', index: 1 }), { ok: true });
+  run(camp, 15, (c) => c.tiles[1].hp === ISO.tileHp);
+  assert.equal(camp.tiles[1].hp, ISO.tileHp, 'the tile is repaired');
+  assert.equal(camp.money, after, 'a repair costs nothing');
+  assert.equal(camp.hero.state, 'idle');
+  // with no money a new tile cannot be built
+  const poor = createIsoCamp(seeded(4));
+  poor.money = 3;
+  commandHero(poor, { type: 'tile', index: 0 });
+  run(poor, 15, (c) => c.hero.state === 'idle');
+  assert.equal(poor.tiles[0].built, false, 'too poor to build');
+  assert.equal(poor.money, 3);
+  assert.equal(poor.wallBuilt, 0);
+  assert.ok(poor.events.some((e) => e.type === 'poor'));
+});
+
+test('a bought helper worker keeps working with no player input, and the worker pad still buys it', () => {
+  const camp = createIsoCamp(seeded(5));
+  camp.money = 100;
+  assert.equal(padCost(camp, 'worker'), ISO.workerCost);
+  assert.deepEqual(buyPad(camp, 'worker'), { ok: true, cost: ISO.workerCost });
+  assert.equal(camp.money, 100 - ISO.workerCost);
+  assert.equal(camp.workers.length, 1, 'one helper hired');
+  assert.equal(padCost(camp, 'worker'), ISO.workerCost + ISO.workerStep, 'next helper costs more');
+  const hx = camp.hero.x;
+  const hz = camp.hero.z;
+  run(camp, 30, (c) => c.logsDelivered >= 1);
+  assert.ok(camp.logsDelivered >= 1, 'the helper delivered a log with no player input');
+  assert.equal(camp.hero.x, hx, 'the hero did not move on its own');
+  assert.equal(camp.hero.z, hz);
+  assert.equal(camp.hero.state, 'idle');
+  assert.equal(camp.hero.carry, null);
+  // the helper also fishes once the fishing pad is bought
+  camp.money = 200;
+  assert.equal(buyPad(camp, 'worker').ok, true);
+  assert.equal(camp.workers.length, 2);
+  assert.deepEqual(buyPad(camp, 'fishing'), { ok: true, cost: ISO.fishingCost });
+  assert.equal(camp.workers.filter((w) => w.job === 'fish').length, 1, 'one helper took the fishing job');
+  run(camp, 30, (c) => c.fishDelivered >= 1);
+  assert.ok(camp.fishDelivered >= 1, 'the fishing helper catches fish alone');
+  assert.equal(camp.hero.state, 'idle');
+});
+
+test('the route walks around the fence, trees and the river, and a full palisade keeps the hero inside', () => {
+  const camp = createIsoCamp(seeded(6));
+  const target = WORK_TREES[0];
+  assert.equal(commandHero(camp, { type: 'chop', tree: target.i }).ok, true, 'a gap in the palisade gives a way out');
+  for (const p of camp.hero.path) {
+    assert.ok(p.x < ISO.bankX, 'the route stays out of the river');
+    assert.equal(isBlocked(camp, p.x, p.z), false, 'no waypoint sits in a tree, the river, the furnace, the stack or a built tile');
+  }
+  run(camp, 25, (c) => c.hero.carry === 'log');
+  assert.equal(camp.hero.carry, 'log', 'the hero walked out to the tree and chopped it');
+  assert.ok(Math.hypot(camp.hero.x, camp.hero.z) > ISO.wallRadius + 0.2, 'the hero stands outside the palisade by the tree');
+  // a complete wall has no gap: outside is out of reach and the hero stays put
+  const walled = createIsoCamp(seeded(6));
+  for (const t of walled.tiles) {
+    t.built = true;
+    t.hp = ISO.tileHp;
+  }
+  assert.deepEqual(commandHero(walled, { type: 'move', x: 0, z: -13 }), { ok: false, reason: 'path' });
+  assert.equal(walled.hero.state, 'idle');
+  // the river is not walkable: a tap on the water walks to the bank and stops
+  const dry = createIsoCamp(seeded(6));
+  assert.equal(commandHero(dry, { type: 'move', x: 16, z: 0 }).ok, true);
+  run(dry, 20, (c) => c.hero.state === 'idle');
+  assert.ok(dry.hero.x <= ISO.bankX + 0.05, 'the hero stops at the river bank');
+  assert.ok(dry.hero.x > ISO.wallRadius, 'the hero went outside through a gap to get there');
+  // a tree trunk cannot be walked through: the plan ends beside it
+  const around = findPath(camp, 1.0, 2.8, target.x, target.z);
+  assert.equal(around.ok, true);
+  const last = around.points[around.points.length - 1];
+  assert.ok(Math.hypot(last.x - target.x, last.z - target.z) > 0.6, 'the route does not end inside the tree');
+  // an unknown tile or a finished camp refuses quietly
+  assert.equal(commandHero(camp, { type: 'tile', index: 99 }).ok, false);
+  assert.equal(commandHero(camp, { type: 'dance' }).ok, false);
 });
