@@ -23,6 +23,7 @@ import {
   owns,
   purchaseSummary,
   rewardedAdAllowed,
+  screenForCamp,
   screenForSession,
   screenForTrip,
   tickMockAd,
@@ -44,24 +45,27 @@ const SCREEN_VIEWS = [
   { screen: 'emergency', runActive: true, emergencyActive: true, tripActive: false, detail: 'intro' },
   { screen: 'run-summary', runActive: false, emergencyActive: false, tripActive: false },
   { screen: 'trip', runActive: false, emergencyActive: false, tripActive: true },
-  { screen: 'trip-result', runActive: false, emergencyActive: false, tripActive: false },
+  { screen: 'trip-result', runActive: false, emergencyActive: false, tripActive: true },
   { screen: 'rescue', runActive: false, emergencyActive: false, tripActive: false, rescueActive: true },
   { screen: 'rescue-result', runActive: false, emergencyActive: false, tripActive: false },
+  { screen: 'camp', runActive: false, emergencyActive: false, tripActive: false, rescueActive: false, campActive: true },
+  { screen: 'camp-result', runActive: false, emergencyActive: false, tripActive: false, campActive: false },
   { screen: 'store', runActive: false, emergencyActive: false, tripActive: false },
 ];
 
 test('HARD RULE: the ad slot shows only between completed runs, never during play or an emergency', () => {
   for (const view of SCREEN_VIEWS) {
     const allowed = adSlotAllowed(view);
-    const expect = view.screen === 'run-summary' || view.screen === 'trip-result' || view.screen === 'rescue-result';
+    const expect = view.screen === 'run-summary' || view.screen === 'trip-result' || view.screen === 'rescue-result' || view.screen === 'camp-result';
     assert.equal(allowed, expect, `ad slot on ${view.screen} is ${expect}`);
   }
   assert.equal(adSlotAllowed({}), false, 'no screen, no ad');
   // any active state blocks the slot even if a caller passes a summary screen by mistake
-  for (const active of [{ runActive: true }, { emergencyActive: true }, { tripActive: true }, { rescueActive: true }]) {
+  for (const active of [{ runActive: true }, { emergencyActive: true }, { tripActive: true }, { rescueActive: true }, { campActive: true }]) {
     assert.equal(adSlotAllowed({ screen: 'run-summary', ...active }), false);
     assert.equal(adSlotAllowed({ screen: 'trip-result', ...active }), false);
     assert.equal(adSlotAllowed({ screen: 'rescue-result', ...active }), false);
+    assert.equal(adSlotAllowed({ screen: 'camp-result', ...active }), false);
   }
 });
 
@@ -135,6 +139,26 @@ test('HARD RULE: every core session phase maps to a screen where no ad can show 
   }
 });
 
+test('HARD RULE: a 3D camp in progress blocks every ad; the slot and the double-haul reward show only on the camp result', () => {
+  const state = createMonetizeState();
+  const running = { screen: screenForCamp({ phase: 'running' }), runActive: false, emergencyActive: false, tripActive: false, rescueActive: false, campActive: true };
+  assert.equal(running.screen, 'camp');
+  assert.equal(adSlotAllowed(running, state), false);
+  assert.equal(rewardedAdAllowed(running, state), false);
+  const done = { screen: screenForCamp({ phase: 'over' }), runActive: false, emergencyActive: false, tripActive: false, rescueActive: false, campActive: false };
+  assert.equal(done.screen, 'camp-result');
+  assert.equal(adSlotAllowed(done, state), true);
+  assert.equal(rewardedAdAllowed(done, state), true);
+  assert.equal(REWARDS.double.id, 'double');
+  assert.match(REWARDS.double.text, /double/i);
+  buyItem(state, 'remove_ads');
+  assert.equal(adSlotAllowed(done, state), false);
+  assert.equal(rewardedAdAllowed(done, state), false);
+  const summary = buildRunSummary({ kind: 'camp', score: 120, logs: 9, fish: 4, reward: { wood: 3, food: 2 }, state: createMonetizeState() });
+  assert.equal(summary.scoreText, '120 camp points');
+  assert.equal(summary.detail, '9 logs stacked · 4 fish caught');
+});
+
 test('HARD RULE: a trip in progress blocks every ad; the slot appears only on the trip result', () => {
   const trip = createTrip({ rng: fixed(0.4) });
   const driving = { screen: screenForTrip(trip), runActive: false, emergencyActive: false, tripActive: trip.phase !== 'done' };
@@ -159,17 +183,19 @@ test('rewarded ads are offered only on idle screens, and never after the ad remo
   assert.equal(rewardedAdAllowed({ screen: 'hub', emergencyActive: true }, state), false);
   assert.equal(rewardedAdAllowed({ screen: 'hub', tripActive: true }, state), false);
   assert.equal(rewardedAdAllowed({ screen: 'hub', rescueActive: true }, state), false, 'no rewarded ad while the rescue plow drives');
+  assert.equal(rewardedAdAllowed({ screen: 'hub', campActive: true }, state), false, 'no rewarded ad while the camp runs');
   assert.equal(rewardedAdAllowed({ screen: 'rescue-result' }, state), true);
+  assert.equal(rewardedAdAllowed({ screen: 'camp-result' }, state), true);
   buyItem(state, 'remove_ads');
   assert.equal(state.removeAds, true);
-  for (const screen of ['hub', 'run-summary', 'trip-result', 'rescue-result']) {
+  for (const screen of ['hub', 'run-summary', 'trip-result', 'rescue-result', 'camp-result']) {
     assert.equal(rewardedAdAllowed({ screen }, state), false, `${screen} has no rewarded button after ad removal`);
   }
   assert.equal(adSlotAllowed({ screen: 'run-summary' }, state), false, 'the ad slot stays off after ad removal');
 });
 
 test('all shell screens are known names', () => {
-  for (const name of ['hub', 'emergency', 'run-summary', 'trip', 'trip-result', 'rescue', 'rescue-result', 'store']) assert.ok(SCREENS.includes(name));
+  for (const name of ['hub', 'emergency', 'run-summary', 'trip', 'trip-result', 'rescue', 'rescue-result', 'camp', 'camp-result', 'store']) assert.ok(SCREENS.includes(name));
   assert.equal(screenForSession(PHASE.TITLE), 'hub');
   assert.equal(screenForSession(PHASE.OVER), 'run-summary');
   for (const p of [PHASE.INTRO, PHASE.PLAY, PHASE.DAWN]) assert.equal(screenForSession(p), 'emergency');
@@ -231,11 +257,11 @@ test('a mock purchase changes local state only: it is owned, equippable and save
   assert.deepEqual(buyItem(state, 'not_real'), { ok: false, reason: 'unknown' });
   assert.equal(equipItem(state, 'skin_aurora').ok, true);
   assert.equal(state.skin, 'skin_aurora');
-  assert.equal(equipItem(state, 'vehicle_husky').ok, false, 'cannot equip what is not owned');
+  assert.deepEqual(equipItem(state, 'vehicle_husky').ok, false, 'cannot equip what is not owned');
 
   buyItem(state, 'remove_ads');
   assert.equal(state.removeAds, true);
-  assert.equal(equipItem(state, 'remove_ads').ok, false, 'the ad removal item is not a cosmetic to equip');
+  assert.deepEqual(equipItem(state, 'remove_ads').ok, false, 'the ad removal item is not a cosmetic to equip');
   assert.equal(buyItem(createMonetizeState(), 'remove_ads').ok, true);
   assert.equal(buyItem(createMonetizeState(), 'remove_ads').ok, true, 'each state is independent');
 
@@ -298,7 +324,7 @@ test('HARD RULE: mock purchase state does not unlock any survival advantage', ()
   assert.equal(CFG.coldPenalty, 1.8);
 
   // the pure logic never imports the monetization module
-  for (const file of ['rules.js', 'minigames.js', 'session.js', 'camp.js', 'expedition.js', 'rescue.js']) {
+  for (const file of ['rules.js', 'minigames.js', 'session.js', 'camp.js', 'expedition.js', 'rescue.js', 'isocamp.js']) {
     const src = read(`public/src/${file}`);
     assert.equal(/monetize/.test(src), false, `${file} does not depend on the store or ads`);
   }
@@ -377,7 +403,7 @@ test('"Back to camp" leaves the run and returns to the camp hub', () => {
 // ---------------------------------------------------------------- no network, no real services
 
 test('the mock layer makes no network calls and names no real ad or payment service', () => {
-  for (const file of ['monetize.js', 'camp.js', 'expedition.js', 'rescue.js']) {
+  for (const file of ['monetize.js', 'camp.js', 'expedition.js', 'rescue.js', 'isocamp.js']) {
     const src = read(`public/src/${file}`);
     const bad = src.match(/\b(fetch|XMLHttpRequest|WebSocket|sendBeacon|localStorage|sessionStorage|indexedDB)\b/);
     assert.equal(bad, null, `${file} must not use ${bad && bad[0]}`);
