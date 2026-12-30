@@ -1,0 +1,199 @@
+/* camp.css - v2.0 3D snow camp screen: layout, HUD, pad labels, alert and hint. */
+
+.camp-screen {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  overflow: hidden;
+  background: #7ab8e6;
+  touch-action: none;
+}
+.camp-screen[hidden] {
+  display: none;
+}
+#camp-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.camp-snow {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.camp-labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.pad-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1.2;
+  white-space: nowrap;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  box-shadow: 0 2px 6px rgba(6, 20, 40, 0.35);
+  pointer-events: none;
+  font-family: inherit;
+}
+.pad-label.ok {
+  background: rgba(28, 92, 46, 0.92);
+  color: #eaffd8;
+  border-color: #8cf08f;
+}
+.pad-label.no {
+  background: rgba(22, 38, 64, 0.82);
+  color: #c4d4ea;
+}
+.pad-label.wall {
+  background: rgba(120, 26, 20, 0.9);
+  color: #ffe3d8;
+  border-color: #ff8a6e;
+}
+.pad-label[hidden] {
+  display: none;
+}
+.camp-hud {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  padding: calc(env(safe-area-inset-top, 0px) + 8px) max(10px, env(safe-area-inset-right, 0px)) 0 max(10px, env(safe-area-inset-left, 0px));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: none;
+}
+.camp-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.camp-btn {
+  pointer-events: auto;
+  background: rgba(8, 22, 44, 0.72);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  font-size: 18px;
+  color: var(--ink);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.camp-heat {
+  flex: 1;
+  margin: 0;
+  background: rgba(8, 22, 44, 0.72);
+  border-radius: 14px;
+  padding: 4px 8px;
+}
+.camp-money {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(8, 22, 44, 0.78);
+  border: 1px solid rgba(140, 240, 143, 0.55);
+  font-size: 15px;
+  pointer-events: none;
+}
+.camp-money b {
+  color: #b8ffb6;
+  font-variant-numeric: tabular-nums;
+}
+.camp-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+}
+.camp-stats .chip {
+  background: rgba(8, 22, 44, 0.66);
+  padding: 3px 8px;
+  font-size: 12px;
+  gap: 4px;
+  pointer-events: none;
+}
+.camp-stats .chill-chip {
+  background: rgba(20, 70, 130, 0.85);
+  color: #cdefff;
+  border-color: #7fd4ff;
+}
+.camp-finish {
+  pointer-events: auto;
+  margin-left: auto;
+  padding: 4px 10px;
+  font-size: 12px;
+  min-height: 0;
+}
+.camp-alert {
+  position: absolute;
+  left: 50%;
+  top: calc(env(safe-area-inset-top, 0px) + 104px);
+  transform: translateX(-50%);
+  z-index: 4;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(120, 26, 20, 0.92);
+  border: 1px solid #ff8a6e;
+  color: #ffe9df;
+  font-size: 13px;
+  font-weight: 800;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.camp-alert[hidden] {
+  display: none;
+}
+.camp-hint {
+  position: absolute;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+  transform: translateX(-50%);
+  z-index: 3;
+  max-width: calc(100% - 24px);
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(8, 22, 44, 0.72);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  pointer-events: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.camp-screen .overlay {
+  z-index: 6;
+}
+#rescue-btn {
+  width: 100%;
+  margin-top: 8px;
+}
+
+.camp-finish.btn-soft {
+  background: rgba(8, 22, 44, 0.78);
+  color: #fff;
+  border: 1px solid var(--line);
+  font-weight: 800;
+}
