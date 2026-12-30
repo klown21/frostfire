@@ -328,7 +328,7 @@ export function createIsoScene(gl) {
 
       // workers, with the log or fish they carry
       for (const wk of camp.workers) {
-        const busyMove = wk.state === 'toTree' || wk.state === 'toStack' || wk.state === 'toRack' || wk.state === 'toRiver' || wk.state === 'toPile' || wk.state === 'toStack' || (wk.state === 'task' && wk.task && wk.task.phase === 'go');
+        const busyMove = wk.state === 'toTree' || wk.state === 'toStack' || wk.state === 'toRack' || wk.state === 'toRiver' || wk.state === 'toPile' || (wk.state === 'task' && wk.task && wk.task.phase === 'go');
         const bob = busyMove ? Math.abs(Math.sin(wk.bob * 9)) * 0.1 : Math.sin(wk.bob * 3.2) * 0.02;
         let rot = wk.facing;
         if (wk.state === 'chop' || wk.state === 'fish' || (wk.state === 'task' && wk.task && wk.task.phase === 'work')) rot += Math.sin(wk.bob * 13) * 0.3;
