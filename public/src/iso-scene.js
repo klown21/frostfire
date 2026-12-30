@@ -158,6 +158,25 @@ function buildWorker() {
   return g;
 }
 
+function buildHero() {
+  const g = newGeo();
+  const red = [0.92, 0.2, 0.18];
+  const blue = [0.2, 0.52, 0.96];
+  box(g, C.boot, -0.17, 0.16, 0.03, 0.19, 0.32, 0.27);
+  box(g, C.boot, 0.17, 0.16, 0.03, 0.19, 0.32, 0.27);
+  ball(g, blue, 0, 0.7, 0, 0.43, 0.5, 0.4, 10, 6);
+  ball(g, C.parka2, -0.48, 0.72, 0.08, 0.16, 0.24, 0.17, 7, 5);
+  ball(g, C.parka2, 0.48, 0.72, 0.2, 0.16, 0.24, 0.17, 7, 5);
+  cyl(g, red, 0, 1.02, 0, 0.36, 0.14, 10, 1, 0, 0, 0, red);
+  ball(g, C.fur, 0, 1.22, -0.02, 0.33, 0.3, 0.32, 10, 5);
+  ball(g, C.skin, 0, 1.2, 0.23, 0.2, 0.18, 0.14, 8, 5);
+  cyl(g, red, 0, 1.46, 0, 0.3, 0.26, 10, 0.8, 0, 0, 0, red);
+  ball(g, C.white, 0, 1.63, 0, 0.11, 0.1, 0.11, 7, 5);
+  box(g, C.woodLight, 0.5, 1.0, 0.32, 0.08, 0.85, 0.08);
+  box(g, C.stone, 0.5, 1.37, 0.36, 0.3, 0.18, 0.11);
+  return g;
+}
+
 function buildBear() {
   const g = newGeo();
   ball(g, C.bear, 0, 0.74, 0, 0.6, 0.5, 0.86, 11, 6);
@@ -205,6 +224,7 @@ export function createIsoScene(gl) {
     log: gl.addMesh(finish(buildLog()), 72),
     fish: gl.addMesh(finish(buildFish()), 48),
     worker: gl.addMesh(finish(buildWorker()), ISO.maxWorkers),
+    hero: gl.addMesh(finish(buildHero()), 1),
     bear: gl.addMesh(finish(buildBear()), 4),
     stakes: gl.addMesh(finish(buildStakes()), ISO.wallCount),
     pad: gl.addMesh(finish(buildPad()), PAD_IDS.length + 2),
@@ -215,6 +235,7 @@ export function createIsoScene(gl) {
     log: writer(72),
     fish: writer(48),
     worker: writer(ISO.maxWorkers),
+    hero: writer(1),
     bear: writer(4),
     stakes: writer(ISO.wallCount),
     pad: writer(PAD_IDS.length + 2),
@@ -241,6 +262,7 @@ export function createIsoScene(gl) {
     { mesh: m.worker, data: w.worker.data, count: 0 },
     { mesh: m.bear, data: w.bear.data, count: 0 },
     { mesh: m.flame, data: w.flame.data, count: 0 },
+    { mesh: m.hero, data: w.hero.data, count: 0 },
   ];
   const byMesh = new Map(draws.map((d) => [d.mesh, d]));
 
@@ -254,6 +276,7 @@ export function createIsoScene(gl) {
       w.worker.n = 0;
       w.bear.n = 0;
       w.flame.n = 0;
+      w.hero.n = 0;
 
       // palisade wall tiles: shorter and redder as they take damage
       for (const t of camp.tiles) {
@@ -310,6 +333,20 @@ export function createIsoScene(gl) {
         }
       }
 
+      // the main character: bigger, red hat and scarf, with a soft ring under the feet
+      const h = camp.hero;
+      if (h) {
+        const moving = h.state === 'walk';
+        const hbob = moving ? Math.abs(Math.sin(h.bob * 10)) * 0.11 : Math.sin(h.bob * 3.2) * 0.02;
+        let hrot = h.facing;
+        if (h.state === 'chop' || h.state === 'fish' || h.state === 'build' || h.state === 'repair') hrot += Math.sin(h.bob * 14) * 0.35;
+        const hYard = Math.hypot(h.x, h.z) < ISO.yardR ? 0.24 : 0.07;
+        push(w.pad, h.x, 0.11, h.z, 0, 0.86, 1, 0.86, [1.0, 0.86, 0.22], 0.45 + 0.25 * Math.sin(time * 5));
+        push(w.hero, h.x, hYard + hbob, h.z, hrot, 1.16, 1.16, 1.16, C.white);
+        if (h.carry === 'log') push(w.log, h.x - Math.sin(hrot) * 0.05, hYard + 1.78 + hbob, h.z - Math.cos(hrot) * 0.05, hrot + Math.PI / 2, 0.92, 0.96, 1.12, C.white);
+        if (h.carry === 'fish') push(w.fish, h.x, hYard + 1.8 + hbob, h.z, hrot + Math.PI / 2, 0.95, 1.0, 1.0, C.white);
+      }
+
       // polar bears
       for (const b of camp.bears) {
         const moving = b.state !== 'attack';
@@ -336,6 +373,7 @@ export function createIsoScene(gl) {
       draws[7].count = w.worker.n;
       draws[8].count = w.bear.n;
       draws[9].count = w.flame.n;
+      draws[10].count = w.hero.n;
       gl.render(draws, skin === 'skin_polar' ? 0.94 : 1);
       void byMesh;
     },

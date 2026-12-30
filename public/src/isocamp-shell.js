@@ -2,7 +2,7 @@
 // input, pad labels, HUD text and the result panel. Rules live in isocamp.js, the models
 // and drawing live in iso-scene.js; this file only connects them to the page.
 
-import { ISO, PAD_IDS, PAD_INFO, buyPad, createIsoCamp, doubleHaul, drainIsoEvents, finishIsoCamp, markerTile, padCost, updateIsoCamp } from './isocamp.js';
+import { ISO, PAD_IDS, PAD_INFO, TREES, buyPad, commandHero, createIsoCamp, doubleHaul, drainIsoEvents, finishIsoCamp, markerTile, padCost, updateIsoCamp } from './isocamp.js';
 import { createIsoGL } from './iso-gl.js';
 import { createIsoScene } from './iso-scene.js';
 
@@ -65,32 +65,67 @@ export function createIsoCampShell({ ui, keysDown, pwa, sound, onResult, onNewRu
     if (!scene || camp.phase !== 'running') return false;
     const g = scene.ground(px, py);
     if (!g) return false;
-    let hit = null;
-    let bd = ISO.padR * ISO.padR * 1.35;
+    pwa.hideInstallHint();
+    // 1) ground pads buy at once
+    let pad = null;
+    let pd = ISO.padR * ISO.padR * 1.35;
     for (const id of PAD_IDS) {
       const p = ISO.pads[id];
       const d = (p.x - g.x) ** 2 + (p.z - g.z) ** 2;
-      if (d < bd) {
-        bd = d;
-        hit = id;
+      if (d < pd) {
+        pd = d;
+        pad = id;
       }
     }
-    const mi = markerTile(camp);
-    if (mi != null) {
-      const t = camp.tiles[mi];
-      const r = ISO.wallRadius - 1.35;
-      const mx = Math.cos(t.angle) * r;
-      const mz = Math.sin(t.angle) * r;
-      const d = (mx - g.x) ** 2 + (mz - g.z) ** 2;
-      if (d < bd) hit = 'wall';
-    }
-    if (!hit) return false;
-    pwa.hideInstallHint();
-    if (hit === 'wall' && camp.wallOrder != null) {
-      sound.spook();
+    if (pad) {
+      if (pad === 'wall' && camp.wallOrder != null) {
+        sound.spook();
+        return true;
+      }
+      const res = buyPad(camp, pad);
+      if (!res.ok) sound.spook();
       return true;
     }
-    const res = buyPad(camp, hit);
+    // 2) wall tiles: the hero builds, rebuilds or repairs the nearest one
+    let tile = null;
+    let td = 2.1 * 2.1;
+    const st = ISO.wallRadius - 1.35;
+    for (const t of camp.tiles) {
+      const dx = t.x - g.x;
+      const dz = t.z - g.z;
+      let d = dx * dx + dz * dz;
+      const sx = Math.cos(t.angle) * st - g.x;
+      const sz = Math.sin(t.angle) * st - g.z;
+      const ds = sx * sx + sz * sz;
+      if (ds < d) d = ds;
+      if (d < td) {
+        td = d;
+        tile = t;
+      }
+    }
+    let cmd = null;
+    if (tile) {
+      cmd = { type: 'tile', index: tile.i };
+    } else {
+      // 3) trees, furnace, log stack, fish rack and the river; anything else is a walk
+      let tree = null;
+      let bd = 1e9;
+      for (const t of TREES) {
+        const rr = 0.85 + 0.55 * t.s;
+        const d = (t.x - g.x) ** 2 + (t.z - g.z) ** 2;
+        if (d < rr * rr && d < bd) {
+          bd = d;
+          tree = t;
+        }
+      }
+      if (tree) cmd = { type: 'chop', tree: tree.i };
+      else if ((g.x - ISO.furnacePos.x) ** 2 + (g.z - ISO.furnacePos.z) ** 2 < 2.6 * 2.6) cmd = { type: 'furnace' };
+      else if ((g.x - ISO.stackPos.x) ** 2 + (g.z - ISO.stackPos.z) ** 2 < 2.2 * 2.2) cmd = { type: 'stack' };
+      else if ((g.x - ISO.rackPos.x) ** 2 + (g.z - ISO.rackPos.z) ** 2 < 2.2 * 2.2) cmd = { type: 'stack' };
+      else if (g.x > ISO.bankX - 0.6 && Math.abs(g.z) < ISO.riverZ) cmd = { type: 'fish', z: g.z };
+      else cmd = { type: 'move', x: g.x, z: g.z };
+    }
+    const res = commandHero(camp, cmd);
     if (!res.ok) sound.spook();
     return true;
   }
@@ -173,7 +208,7 @@ export function createIsoCampShell({ ui, keysDown, pwa, sound, onResult, onNewRu
     const hint =
       camp.phase !== 'running'
         ? ''
-        : 'Tap a green pad to buy · Drag to look around · Tap the red mark to build the wall';
+        : 'Tap to walk or work · Tap a pad to buy · Drag to pan';
     hud(ui.campHint, hint, 'hint');
     if (ui.campHint) ui.campHint.hidden = !hint;
     if (ui.campAlert) {
@@ -229,11 +264,23 @@ export function createIsoCampShell({ ui, keysDown, pwa, sound, onResult, onNewRu
           sound.catch();
           break;
         case 'pad':
+        case 'feed':
           sound.hit(e.id === 'wall' || e.id === 'furnace' || e.id === 'worker');
           break;
         case 'wall':
         case 'repair':
+        case 'work':
+        case 'chop':
+        case 'cast':
           sound.dig();
+          break;
+        case 'chopDone':
+        case 'catch':
+          sound.hit(false);
+          break;
+        case 'empty':
+        case 'poor':
+          sound.spook();
           break;
         case 'bear':
           sound.spook();
