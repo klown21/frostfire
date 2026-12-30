@@ -1,6 +1,6 @@
 {
   "name": "frostfire",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "Frostfire - a one-thumb icy survival game for the browser and the iPhone Home screen.",
   "type": "module",
