@@ -23,6 +23,11 @@ export const ISO = Object.freeze({
     furnace: { x: 5.2, z: 2.6 },
     fishing: { x: 5.6, z: -0.6 },
     wall: { x: 0, z: 6.9 },
+    deliver: { x: -6.0, z: 0.0 },
+    chop: { x: -3.2, z: 5.2 },
+    tender: { x: 2.2, z: 5.4 },
+    haul: { x: -4.8, z: -4.4 },
+    foreman: { x: 1.4, z: -3.8 },
   },
   padR: 1.45,
   startMoney: 20,
@@ -42,6 +47,16 @@ export const ISO = Object.freeze({
   heroBuildTime: 1.3,
   heroRepairTime: 0.8,
   heroDropTime: 0.25,
+  autoDeliverCost: 25,
+  autoChopCost: 35,
+  tenderCost: 45,
+  haulCost: 55,
+  foremanCost: 95,
+  autoFeedBelow: 82,
+  tenderEvery: 0.8,
+  foremanBoost: 1.25,
+  foremanBonus: 2,
+  pileMax: 6,
   stackBase: 12,
   stackPerLevel: 7,
   stackMaxLevel: 4,
@@ -79,13 +94,18 @@ export const ISO = Object.freeze({
   scoreBear: 25,
 });
 
-export const PAD_IDS = Object.freeze(['worker', 'stack', 'furnace', 'fishing', 'wall']);
+export const PAD_IDS = Object.freeze(['worker', 'stack', 'furnace', 'fishing', 'wall', 'deliver', 'chop', 'tender', 'haul', 'foreman']);
 export const PAD_INFO = Object.freeze({
   worker: { icon: '🧑', name: 'Hire helper' },
   stack: { icon: '🪵', name: 'Bigger log stack' },
   furnace: { icon: '🔥', name: 'Upgrade furnace' },
-  fishing: { icon: '🐟', name: 'Ice fishing' },
+  fishing: { icon: '🐟', name: 'Auto fish' },
   wall: { icon: '🧱', name: 'Build wall tile' },
+  deliver: { icon: '🎒', name: 'Auto-deliver' },
+  chop: { icon: '🪓', name: 'Auto-chop' },
+  tender: { icon: '♨️', name: 'Furnace tender' },
+  haul: { icon: '🛷', name: 'Auto-haul' },
+  foreman: { icon: '🎩', name: 'Foreman' },
 });
 
 /** Angle of wall tile i around the yard. Tile 0 is at the front (+z). */
@@ -145,6 +165,14 @@ export function createIsoCamp(rng = Math.random) {
     bearsRepelled: 0,
     tiles,
     wallOrder: null,
+    deliver: false,
+    chop: false,
+    tender: false,
+    haul: false,
+    foreman: false,
+    pile: { logs: 0, x: 0, z: 0 },
+    autoT: 0,
+    tenderT: 0,
     workers: [],
     hired: 0,
     nextWorkerId: 1,
@@ -200,6 +228,16 @@ export function padCost(camp, id) {
       return camp.fishing ? null : ISO.fishingCost;
     case 'wall':
       return nextWallIndex(camp) == null ? null : ISO.wallCost;
+    case 'deliver':
+      return camp.deliver ? null : ISO.autoDeliverCost;
+    case 'chop':
+      return camp.chop ? null : ISO.autoChopCost;
+    case 'tender':
+      return camp.tender ? null : ISO.tenderCost;
+    case 'haul':
+      return camp.haul ? null : ISO.haulCost;
+    case 'foreman':
+      return camp.foreman ? null : ISO.foremanCost;
     default:
       return null;
   }
@@ -251,6 +289,25 @@ export function buyPad(camp, id) {
       camp.wallOrder = i;
       break;
     }
+    case 'deliver':
+      camp.deliver = true;
+      break;
+    case 'chop':
+      camp.chop = true;
+      camp.autoT = 0;
+      break;
+    case 'tender':
+      camp.tender = true;
+      camp.tenderT = 0;
+      break;
+    case 'haul':
+      camp.haul = true;
+      addWorker(camp, 'haul');
+      break;
+    case 'foreman':
+      camp.foreman = true;
+      addWorker(camp, 'foreman');
+      break;
     default:
       return { ok: false, reason: 'unknown' };
   }
@@ -481,7 +538,7 @@ const HERO_ACTIONS = new Set(['move', 'chop', 'stack', 'fish', 'furnace', 'tile'
  * Player command for the hero. Types: move {x, z}, chop {tree}, stack, fish {z},
  * furnace, tile {index}. Sets the walk route. Returns { ok, reason? }.
  */
-export function commandHero(camp, cmd) {
+export function commandHero(camp, cmd, quiet = false) {
   if (camp.phase !== 'running') return { ok: false, reason: 'over' };
   const h = camp.hero;
   if (!cmd || !HERO_ACTIONS.has(cmd.type)) return { ok: false, reason: 'bad' };
@@ -516,8 +573,37 @@ export function commandHero(camp, cmd) {
   h.action = action;
   h.state = 'walk';
   h.t = 0;
-  camp.events.push({ type: 'order', to: cmd.type });
+  if (!quiet) camp.events.push({ type: 'order', to: cmd.type });
   return { ok: true };
+}
+
+/** With auto-deliver: the hero walks the carried log or fish to the stack or rack by itself. */
+function heroAutoDeliver(camp) {
+  const h = camp.hero;
+  if (!camp.deliver || !h.carry) return false;
+  const dest = h.carry === 'fish' ? heroRackStand() : heroStackStand();
+  const p = findPath(camp, h.x, h.z, dest.x, dest.z);
+  if (!p.ok || !p.points.length) return false;
+  h.path = p.points;
+  h.action = { type: 'stack' };
+  h.state = 'walk';
+  h.t = 0;
+  return true;
+}
+
+/** With auto-chop: an idle hero with empty hands walks to the nearest reachable tree and chops it. */
+function autoChop(camp, dt) {
+  if (!camp.chop) return;
+  const h = camp.hero;
+  if (h.state !== 'idle' || h.carry || h.action) return;
+  if (camp.haul && camp.pile.logs >= ISO.pileMax) return; // the ground pile is full: wait for the haul helper
+  camp.autoT -= dt;
+  if (camp.autoT > 0) return;
+  const sorted = WORK_TREES.slice().sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z));
+  for (const t of sorted) {
+    if (commandHero(camp, { type: 'chop', tree: t.i }, true).ok) return;
+  }
+  camp.autoT = 0.5;
 }
 
 function heroArrive(camp) {
@@ -601,10 +687,23 @@ function heroFinish(camp) {
   const st = h.state;
   h.t = 0;
   if (st === 'chop') {
-    h.carry = 'log';
+    camp.events.push({ type: 'chopDone', x: h.x, z: h.z });
     h.state = 'idle';
     h.action = null;
-    camp.events.push({ type: 'chopDone', x: h.x, z: h.z });
+    if (camp.chop && camp.haul) {
+      // the auto-chop hero drops the log on a pile at the tree; the haul helper carries it in
+      const p = camp.pile;
+      if (p.logs < ISO.pileMax) {
+        p.logs += 1;
+        p.x = h.x;
+        p.z = h.z;
+      }
+      h.carry = null;
+      camp.autoT = 0.2;
+      return;
+    }
+    h.carry = 'log';
+    heroAutoDeliver(camp);
     return;
   }
   if (st === 'drop') {
@@ -619,12 +718,10 @@ function heroFinish(camp) {
   }
   if (st === 'fish') {
     h.carry = 'fish';
-    h.action = { type: 'stack' };
-    const dest = heroRackStand();
-    const p = findPath(camp, h.x, h.z, dest.x, dest.z);
-    h.path = p.ok ? p.points : [];
-    h.state = 'walk';
+    h.action = null;
+    h.state = 'idle';
     camp.events.push({ type: 'catch', x: h.x, z: h.z });
+    heroAutoDeliver(camp);
     return;
   }
   if (st === 'build' || st === 'repair') {
@@ -732,10 +829,11 @@ function pickTree(camp, w) {
 }
 
 function addLog(camp) {
+  const pay = ISO.logValue + (camp.foreman ? ISO.foremanBonus : 0);
   camp.stack.logs = Math.min(stackCap(camp), camp.stack.logs + 1);
   camp.logsDelivered += 1;
-  camp.money += ISO.logValue;
-  camp.earned += ISO.logValue;
+  camp.money += pay;
+  camp.earned += pay;
   camp.events.push({ type: 'log', x: ISO.stackPos.x, z: ISO.stackPos.z });
 }
 
@@ -747,11 +845,12 @@ function deliverLog(camp, w) {
 }
 
 function addFish(camp) {
+  const pay = ISO.fishValue + (camp.foreman ? ISO.foremanBonus : 0);
   camp.rack.fish = Math.min(rackCap(camp), camp.rack.fish + 1);
   camp.fishDelivered += 1;
   camp.food += 1;
-  camp.money += ISO.fishValue;
-  camp.earned += ISO.fishValue;
+  camp.money += pay;
+  camp.earned += pay;
   camp.fishHeatCount += 1;
   if (camp.fishHeatCount >= ISO.fishPerHeat) {
     camp.fishHeatCount = 0;
@@ -791,8 +890,9 @@ function assignBuilder(camp) {
   let best = null;
   let bd = 1e9;
   for (const w of camp.workers) {
-    if (w.carry || w.job !== 'wood') continue;
-    if (w.state !== 'seek' && w.state !== 'toTree') continue;
+    if (w.job === 'haul') continue;
+    if (w.carry || (w.job !== 'wood' && w.job !== 'foreman')) continue;
+    if (w.job === 'wood' && w.state !== 'seek' && w.state !== 'toTree') continue;
     const d = Math.hypot(tile.x - w.x, tile.z - w.z);
     if (d < bd) {
       bd = d;
@@ -808,6 +908,68 @@ function assignBuilder(camp) {
 
 function updateWorker(camp, w, dt, speed) {
   w.bob += dt;
+  if (w.job === 'haul' && !w.task) {
+    // the haul helper carries logs that the auto-chop hero leaves at the trees
+    const p = camp.pile;
+    if (w.state === 'seek') {
+      if (p.logs > 0) {
+        const ox = (w.id % 2 ? 0.4 : -0.4);
+        setGo(w, 'toPile', p.x + ox, p.z + ox);
+      } else {
+        const s = stackStand(w);
+        setGo(w, 'wait', s.x + 0.6 * (w.id % 3), s.z + 0.9);
+      }
+      return;
+    }
+    if (w.state === 'wait') {
+      moveTo(w, dt, speed);
+      if (p.logs > 0) w.state = 'seek';
+      return;
+    }
+    if (w.state === 'toPile') {
+      if (moveTo(w, dt, speed)) {
+        if (p.logs > 0) {
+          p.logs -= 1;
+          w.carry = 'log';
+          w.facing = 0;
+          const s = stackStand(w);
+          setGo(w, 'toStack', s.x, s.z);
+        } else {
+          w.state = 'seek';
+        }
+      }
+      return;
+    }
+    if (w.state === 'toStack') {
+      if (moveTo(w, dt, speed)) {
+        w.state = 'drop';
+        w.t = ISO.dropTime;
+      }
+      return;
+    }
+    if (w.state === 'drop') {
+      w.t -= dt;
+      if (w.t <= 0) {
+        w.carry = null;
+        w.state = 'seek';
+        addLog(camp);
+      }
+      return;
+    }
+    w.state = 'seek';
+    return;
+  }
+  if (w.job === 'foreman' && !w.task) {
+    // the foreman stays near the furnace until a wall tile needs him
+    const hx = ISO.furnacePos.x - 2.3;
+    const hz = ISO.furnacePos.z + 1.9;
+    if (Math.hypot(hx - w.x, hz - w.z) > 0.15) {
+      w.tx = hx;
+      w.tz = hz;
+      moveTo(w, dt, speed * 0.8);
+    }
+    return;
+  }
   if (w.task) {
     const tile = camp.tiles[w.task.index];
     if (!tile || (w.task.kind === 'repair' && (!tile.built || tile.hp >= ISO.tileHp)) || (w.task.kind === 'rebuild' && !tile.broken) || (w.task.kind === 'build' && (tile.built || tile.broken))) {
@@ -997,6 +1159,20 @@ export function updateIsoCamp(camp, dt) {
     }
   }
 
+  // furnace tender: keeps the fire topped up from the stack, so the heat holds on its own
+  if (camp.tender) {
+    camp.tenderT -= dt;
+    if (camp.tenderT <= 0) {
+      camp.tenderT = ISO.tenderEvery;
+      if (camp.heat < ISO.autoFeedBelow && camp.stack.logs > 0) {
+        camp.stack.logs -= 1;
+        camp.heat = Math.min(ISO.heatMax, camp.heat + ISO.burnHeat + 2 * (lvl - 1));
+        camp.burnFlash = 1;
+        camp.events.push({ type: 'feed', x: ISO.furnacePos.x, z: ISO.furnacePos.z });
+      }
+    }
+  }
+
   // chill builds while the furnace is out; the camp freezes when it is full
   if (camp.heat <= 0) camp.chill = Math.min(100, camp.chill + ISO.chillRate * dt);
   else camp.chill = Math.max(0, camp.chill - ISO.thawRate * dt);
@@ -1010,9 +1186,10 @@ export function updateIsoCamp(camp, dt) {
 
   assignBuilder(camp);
   const cold = camp.heat < 15 ? ISO.coldSlow : 1;
-  const speed = ISO.walkSpeed * cold;
+  const speed = ISO.walkSpeed * cold * (camp.foreman ? ISO.foremanBoost : 1);
   for (const w of camp.workers) updateWorker(camp, w, dt, speed);
   updateHero(camp, dt, ISO.heroSpeed * cold);
+  autoChop(camp, dt);
   for (const b of camp.bears) updateBear(camp, b, dt);
   for (let i = camp.bears.length - 1; i >= 0; i--) {
     if (camp.bears[i].done) {
