@@ -8,13 +8,14 @@
 // A new worker installs in the background and waits. The page shows "Update ready".
 // The waiting worker takes over on the next launch (or when the player taps the note).
 
-const VERSION = '1.3.0';
-const BUILD = '5f0d682ed2';
+const VERSION = '2.0.0';
+const BUILD = '02ab7ea41a';
 const CACHE = `frostfire-shell-${VERSION}-${BUILD}`;
 
 // Every file of the game shell, relative to the site root (public/). sw.js itself is not listed.
 const ASSETS = [
   './favicon.svg',
+  './camp.css',
   './icons/apple-touch-icon.png',
   './icons/icon-192-maskable.png',
   './icons/icon-192.png',
@@ -23,8 +24,14 @@ const ASSETS = [
   './index.html',
   './manifest.webmanifest',
   './src/audio.js',
+  './src/camp-wire.js',
   './src/camp.js',
   './src/expedition.js',
+  './src/iso-gl.js',
+  './src/iso-mesh.js',
+  './src/iso-scene.js',
+  './src/isocamp-shell.js',
+  './src/isocamp.js',
   './src/main.js',
   './src/minigames.js',
   './src/monetize.js',
@@ -37,6 +44,7 @@ const ASSETS = [
   './src/session.js',
   './src/storage.js',
   './src/trip-render.js',
+  './src/ui-refs.js',
   './src/version.js',
   './styles.css',
 ];

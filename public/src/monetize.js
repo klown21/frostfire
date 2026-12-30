@@ -7,7 +7,7 @@
 export const DEMO_LABEL = 'DEMO - mock items, mock prices, no real money';
 export const AD_SECONDS = 5;
 
-export const SCREENS = Object.freeze(['hub', 'emergency', 'run-summary', 'trip', 'trip-result', 'rescue', 'rescue-result', 'store']);
+export const SCREENS = Object.freeze(['hub', 'emergency', 'run-summary', 'trip', 'trip-result', 'rescue', 'rescue-result', 'camp', 'camp-result', 'store']);
 
 export const STORE_ITEMS = Object.freeze([
   { id: 'skin_ember', kind: 'skin', name: 'Ember camp', icon: '🔥', price: 0, default: true, note: 'The classic warm camp' },
@@ -22,6 +22,7 @@ export const STORE_ITEMS = Object.freeze([
 export const REWARDS = Object.freeze({
   bonus: Object.freeze({ id: 'bonus', title: 'Bonus supplies', text: '+3 🪵  +2 🍖  +1 💊', grant: Object.freeze({ wood: 3, food: 2, medicine: 1 }) }),
   retry: Object.freeze({ id: 'retry', title: 'One extra rescue attempt', text: 'Continue where you lost: camp fire reset, or +45 s in the snow' }),
+  double: Object.freeze({ id: 'double', title: 'Double the haul', text: 'Double the camp supplies from this 3D camp run' }),
 });
 
 const DEFAULT_OWNED = STORE_ITEMS.filter((i) => i.default).map((i) => i.id);
@@ -85,15 +86,15 @@ export function cosmetics(state) {
 /** True when the ad slot may be on screen. Hard rule: only after a completed run. */
 export function adSlotAllowed(view = {}, state = null) {
   if (state && normalizeMonetize(state).removeAds) return false;
-  if (view.runActive || view.emergencyActive || view.tripActive || view.rescueActive) return false;
-  return view.screen === 'run-summary' || view.screen === 'trip-result' || view.screen === 'rescue-result';
+  if (view.runActive || view.emergencyActive || view.tripActive || view.rescueActive || view.campActive) return false;
+  return view.screen === 'run-summary' || view.screen === 'trip-result' || view.screen === 'rescue-result' || view.screen === 'camp-result';
 }
 
 /** True when a rewarded ad button may be offered. Never during play or an emergency. */
 export function rewardedAdAllowed(view = {}, state = null) {
   if (state && normalizeMonetize(state).removeAds) return false;
-  if (view.runActive || view.emergencyActive || view.tripActive || view.rescueActive) return false;
-  return view.screen === 'hub' || view.screen === 'run-summary' || view.screen === 'trip-result' || view.screen === 'rescue-result';
+  if (view.runActive || view.emergencyActive || view.tripActive || view.rescueActive || view.campActive) return false;
+  return view.screen === 'hub' || view.screen === 'run-summary' || view.screen === 'trip-result' || view.screen === 'rescue-result' || view.screen === 'camp-result';
 }
 
 /** Maps a core session phase to the screen name the shell shows. */
@@ -113,6 +114,12 @@ export function screenForTrip(trip) {
 export function screenForRescue(run) {
   if (!run) return 'rescue';
   return run.phase === 'won' || run.phase === 'lost' ? 'rescue-result' : 'rescue';
+}
+
+/** Maps a 3D camp run to the screen name the shell shows. */
+export function screenForCamp(camp) {
+  if (!camp) return 'camp';
+  return camp.phase === 'over' ? 'camp-result' : 'camp';
 }
 
 // ---------------------------------------------------------------- mock ad panel
@@ -165,7 +172,7 @@ export function purchaseSummary(state) {
  * The run summary shown between runs: score, reward and mock purchase state.
  * kind = 'emergency' | 'trip'. Purely text for the shell to render.
  */
-export function buildRunSummary({ kind = 'emergency', score = 0, nights = 0, rescued = 0, reward = {}, state = null } = {}) {
+export function buildRunSummary({ kind = 'emergency', score = 0, nights = 0, rescued = 0, logs = 0, fish = 0, reward = {}, state = null } = {}) {
   const safe = normalizeMonetize(state);
   const parts = ['wood', 'food', 'medicine'].filter((k) => (reward[k] || 0) > 0).map((k) => `+${reward[k]} ${k}`);
   const scoreText =
@@ -173,11 +180,15 @@ export function buildRunSummary({ kind = 'emergency', score = 0, nights = 0, res
       ? `${score} trip points`
       : kind === 'rescue'
         ? `${score} rescue points`
-        : `${score} ${score === 1 ? 'night' : 'nights'} survived`;
+        : kind === 'camp'
+          ? `${score} camp points`
+          : `${score} ${score === 1 ? 'night' : 'nights'} survived`;
   const detail =
-    kind === 'trip' || kind === 'rescue'
-      ? `${rescued} rescued`
-      : `${nights} ${nights === 1 ? 'night' : 'nights'} in the camp`;
+    kind === 'camp'
+      ? `${logs} logs stacked · ${fish} fish caught`
+      : kind === 'trip' || kind === 'rescue'
+        ? `${rescued} rescued`
+        : `${nights} ${nights === 1 ? 'night' : 'nights'} in the camp`;
   return {
     kind,
     score,
