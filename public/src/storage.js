@@ -1,8 +1,9 @@
-// storage.js - tiny safe wrapper around localStorage (best score, sound setting).
+// storage.js - tiny safe wrapper around localStorage (best score, sound setting, Home Screen hint).
 // Every access is guarded so private browsing or a full quota never breaks the game.
 
 const KEY_BEST = 'frostfire.best';
 const KEY_SOUND = 'frostfire.sound';
+const KEY_HINT = 'frostfire.installHint';
 
 export function createStore(storage) {
   const get = (key) => {
@@ -39,6 +40,12 @@ export function createStore(storage) {
     setSound(on) {
       set(KEY_SOUND, on ? 'on' : 'off');
       return Boolean(on);
+    },
+    installHintSeen() {
+      return get(KEY_HINT) === 'seen';
+    },
+    setInstallHintSeen() {
+      set(KEY_HINT, 'seen');
     },
   };
 }
