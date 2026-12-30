@@ -45,7 +45,7 @@ const SCREEN_VIEWS = [
   { screen: 'emergency', runActive: true, emergencyActive: true, tripActive: false, detail: 'intro' },
   { screen: 'run-summary', runActive: false, emergencyActive: false, tripActive: false },
   { screen: 'trip', runActive: false, emergencyActive: false, tripActive: true },
-  { screen: 'trip-result', runActive: false, emergencyActive: false, tripActive: true },
+  { screen: 'trip-result', runActive: false, emergencyActive: false, tripActive: false },
   { screen: 'rescue', runActive: false, emergencyActive: false, tripActive: false, rescueActive: true },
   { screen: 'rescue-result', runActive: false, emergencyActive: false, tripActive: false },
   { screen: 'camp', runActive: false, emergencyActive: false, tripActive: false, rescueActive: false, campActive: true },
