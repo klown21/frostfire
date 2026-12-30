@@ -9,13 +9,14 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Frostfire">
   <meta name="application-name" content="Frostfire">
-  <meta name="description" content="Frostfire: a one-thumb icy survival game. Chop wood, ice fish and rescue your friends to keep the camp alive until dawn.">
+  <meta name="description" content="Frostfire: build a living snow camp. Hire workers, stack logs, build the palisade, keep polar bears out, ice fish and keep the furnace burning.">
   <title>Frostfire</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="camp.css">
 </head>
 <body>
   <div id="app">
@@ -51,9 +52,10 @@
         <section id="panel-title" class="panel hub" hidden>
           <div class="logo" aria-hidden="true">🔥</div>
           <h1>FROSTFIRE</h1>
-          <p class="tagline">Keep the camp alive until dawn.</p>
-          <p class="hint-line">Tap fast. Feed the fire. Save your friends.</p>
-          <button id="resume-btn" class="btn primary" type="button">▶ Resume rescue</button>
+          <p class="tagline">Build the camp. Keep the fire alive.</p>
+          <p class="hint-line">Hire workers. Stack logs. Hold the wall.</p>
+          <button id="resume-btn" class="btn primary" type="button">▶ Back to camp</button>
+          <button id="rescue-btn" class="btn-soft hub-btn" type="button">🛟 Snow rescue (v1.3)</button>
           <button id="start-btn" class="btn-soft hub-btn" type="button">🏕️ Start camp emergency (night 1)</button>
           <div class="hub-row">
             <button id="store-btn" class="btn-soft" type="button">🛒 Store <span class="demo-tag">demo</span></button>
@@ -108,13 +110,55 @@
       <div class="foot-info">
         <div id="task-label" class="task-label"></div>
         <div class="foot-meta">
-          <span id="version-label" class="version-label">v1.3.0</span>
+          <span id="version-label" class="version-label">v2.0.0</span>
           <span class="kbd-hint">Enter: start · Space: swap</span>
         </div>
       </div>
     </footer>
 
-    <!-- Rescue slice (default screen): one snow map, plow trail, people, crates, camp and heater. -->
+    <!-- 3D snow camp (default screen): a living camp that grows. -->
+    <section id="camp-screen" class="camp-screen" aria-label="Snow camp" hidden>
+      <canvas id="camp-canvas" aria-label="Snow camp 3D view"></canvas>
+      <canvas id="camp-snow" class="camp-snow" aria-hidden="true"></canvas>
+      <div id="camp-labels" class="camp-labels" aria-hidden="true"></div>
+      <div class="camp-hud">
+        <div class="camp-top">
+          <button id="camp-menu" class="icon-btn camp-btn" type="button" aria-label="Camp menu">☰</button>
+          <div class="meter camp-heat" id="camp-heat-meter">
+            <span class="meter-icon" aria-hidden="true">🔥</span>
+            <div class="meter-track"><div class="meter-fill fire" id="camp-heat-fill"></div></div>
+            <b class="meter-val" id="camp-heat-val">64</b>
+          </div>
+          <div class="chip camp-money"><span aria-hidden="true">💵</span><b id="camp-money">20</b></div>
+        </div>
+        <div class="camp-stats">
+          <span class="chip"><span aria-hidden="true">🪵</span><b id="camp-logs">0/0</b></span>
+          <span class="chip"><span aria-hidden="true">🐟</span><b id="camp-fish">0/0</b></span>
+          <span class="chip"><span aria-hidden="true">🧑</span><b id="camp-workers">2</b></span>
+          <span class="chip"><span aria-hidden="true">🧱</span><b id="camp-wall">6/12</b></span>
+          <span class="chip chill-chip" id="camp-chill" hidden>🥶 0</span>
+          <button id="camp-finish" class="btn-soft camp-finish" type="button">🏁 Finish</button>
+        </div>
+      </div>
+      <div id="camp-alert" class="camp-alert" hidden>🐻 Polar bear at the wall!</div>
+      <div id="camp-hint" class="camp-hint">Tap a green pad to buy · Drag to look around · Tap the red mark to build the wall</div>
+      <div id="camp-result" class="overlay" data-mode="full" hidden>
+        <section class="panel" id="panel-camp-result">
+          <div class="logo" id="camp-result-icon" aria-hidden="true">🏕️</div>
+          <h2 id="camp-result-title">The camp froze</h2>
+          <p class="score-line"><b id="camp-result-score">0</b> <span>camp points</span></p>
+          <p id="camp-result-detail" class="small">0 logs · 0 fish · 0 wall tiles</p>
+          <p id="camp-result-reward" class="reward-line">🎁 Haul: +2 🪵 +1 🍖</p>
+          <p id="camp-result-purchases" class="small demo-note">Demo purchases: none</p>
+          <button id="camp-ad-btn" class="btn-ad" type="button" hidden>🎁 Watch a demo ad: double the haul</button>
+          <button id="camp-again-btn" class="btn primary" type="button">New camp</button>
+          <button id="ad-slot-camp" class="ad-slot" type="button" hidden><span class="ad-slot-tag">Ad slot · demo</span>Mock banner: pretend sponsor, no network</button>
+          <button id="camp-hub-btn" class="btn-soft" type="button">☰ Camp menu: rescue, store, emergency</button>
+        </section>
+      </div>
+    </section>
+
+    <!-- Rescue slice (v1.3, second mode behind the menu): one snow map, plow trail, people, crates, camp and heater. -->
     <section id="rescue-screen" class="rescue-screen" aria-label="Snow rescue" hidden>
       <canvas id="rescue-canvas" aria-label="Snow rescue map"></canvas>
       <div class="rescue-hud">
