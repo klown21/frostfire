@@ -8,8 +8,8 @@
 // A new worker installs in the background and waits. The page shows "Update ready".
 // The waiting worker takes over on the next launch (or when the player taps the note).
 
-const VERSION = '2.0.0';
-const BUILD = 'b6a0d4565f';
+const VERSION = '2.1.0';
+const BUILD = 'd1169d23db';
 const CACHE = `frostfire-shell-${VERSION}-${BUILD}`;
 
 // Every file of the game shell, relative to the site root (public/). sw.js itself is not listed.

@@ -110,13 +110,13 @@
       <div class="foot-info">
         <div id="task-label" class="task-label"></div>
         <div class="foot-meta">
-          <span id="version-label" class="version-label">v2.0.0</span>
+          <span id="version-label" class="version-label">v2.1.0</span>
           <span class="kbd-hint">Enter: start · Space: swap</span>
         </div>
       </div>
     </footer>
 
-    <!-- 3D snow camp (default screen): a living camp that grows. -->
+    <!-- 3D snow camp (default screen): a living camp that grows. You move the hero by tapping. -->
     <section id="camp-screen" class="camp-screen" aria-label="Snow camp" hidden>
       <canvas id="camp-canvas" aria-label="Snow camp 3D view"></canvas>
       <canvas id="camp-snow" class="camp-snow" aria-hidden="true"></canvas>
@@ -134,14 +134,14 @@
         <div class="camp-stats">
           <span class="chip"><span aria-hidden="true">🪵</span><b id="camp-logs">0/0</b></span>
           <span class="chip"><span aria-hidden="true">🐟</span><b id="camp-fish">0/0</b></span>
-          <span class="chip"><span aria-hidden="true">🧑</span><b id="camp-workers">2</b></span>
+          <span class="chip"><span aria-hidden="true">🧑</span><b id="camp-workers">0</b></span>
           <span class="chip"><span aria-hidden="true">🧱</span><b id="camp-wall">6/12</b></span>
           <span class="chip chill-chip" id="camp-chill" hidden>🥶 0</span>
           <button id="camp-finish" class="btn-soft camp-finish" type="button">🏁 Finish</button>
         </div>
       </div>
       <div id="camp-alert" class="camp-alert" hidden>🐻 Polar bear at the wall!</div>
-      <div id="camp-hint" class="camp-hint">Tap a green pad to buy · Drag to look around · Tap the red mark to build the wall</div>
+      <div id="camp-hint" class="camp-hint">Tap to walk or work · Tap a pad to buy · Drag to pan</div>
       <div id="camp-result" class="overlay" data-mode="full" hidden>
         <section class="panel" id="panel-camp-result">
           <div class="logo" id="camp-result-icon" aria-hidden="true">🏕️</div>
