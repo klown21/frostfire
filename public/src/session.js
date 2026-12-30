@@ -92,6 +92,41 @@ export function startRun(s) {
   return s;
 }
 
+/** Leaves the run and goes back to the camp hub (title screen). */
+export function returnToTitle(s) {
+  s.camp = createCamp();
+  s.plan = [];
+  s.roundIndex = 0;
+  s.round = null;
+  s.timer = 0;
+  s.timeLeft = 0;
+  s.skipLeft = 0;
+  s.fx.length = 0;
+  s.phase = PHASE.TITLE;
+  return s;
+}
+
+/**
+ * One extra rescue attempt (rewarded by an optional demo ad on the game-over screen).
+ * Only works when the run is over. The night and the score stay; fire, warmth and crew
+ * are refilled to their normal starting values and the current night starts again.
+ * Returns false when the run is not over.
+ */
+export function reviveRun(s) {
+  if (s.phase !== PHASE.OVER) return false;
+  s.camp.fire = CFG.fireStart;
+  s.camp.warmth = CFG.warmthStart;
+  s.camp.crew = CFG.crewStart;
+  s.camp.over = null;
+  s.plan = makeNightPlan(s.rng);
+  s.roundIndex = 0;
+  s.skipLeft = TIMING.swapsPerNight;
+  s.round = null;
+  s.fx.length = 0;
+  beginRound(s);
+  return true;
+}
+
 /**
  * Ends the current task early (on demand swap). Returns false when the swap
  * is not allowed (not in play, or already used this night).
