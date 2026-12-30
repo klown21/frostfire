@@ -1188,3 +1188,121 @@ h2 {
   opacity: 0.55;
   cursor: default;
 }
+
+/* ================================================================ v1.3: rescue slice (default screen) */
+
+.rescue-screen {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  overflow: hidden;
+  background: #0d2444;
+  touch-action: none;
+}
+.rescue-screen[hidden] {
+  display: none;
+}
+#rescue-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  cursor: crosshair;
+}
+.rescue-hud {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  padding: calc(env(safe-area-inset-top, 0px) + 8px) max(10px, env(safe-area-inset-right, 0px)) 0 max(10px, env(safe-area-inset-left, 0px));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: none;
+}
+.rescue-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.rescue-top .chip {
+  flex: 1;
+  justify-content: center;
+  background: rgba(8, 22, 44, 0.72);
+  pointer-events: none;
+}
+.rescue-top .chip b {
+  min-width: 2.2em;
+  text-align: center;
+}
+.rescue-btn {
+  pointer-events: auto;
+  background: rgba(8, 22, 44, 0.72);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  font-size: 18px;
+  color: var(--ink);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.rescue-heater {
+  align-self: flex-start;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(8, 22, 44, 0.72);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.rescue-heater.built {
+  color: #ffe9b0;
+  border-color: rgba(255, 216, 74, 0.65);
+  background: rgba(70, 40, 10, 0.72);
+}
+.rescue-hint {
+  position: absolute;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+  transform: translateX(-50%);
+  z-index: 3;
+  max-width: calc(100% - 24px);
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(8, 22, 44, 0.72);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  pointer-events: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rescue-screen .overlay {
+  z-index: 6;
+}
+.panel.hub .hub-btn {
+  width: 100%;
+  margin-top: 8px;
+}
+#resume-btn {
+  width: 100%;
+}
+#resume-btn[hidden] {
+  display: none;
+}
+#rescue-menu-btn {
+  width: 100%;
+  margin-top: 8px;
+}
