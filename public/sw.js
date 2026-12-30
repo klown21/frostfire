@@ -9,7 +9,7 @@
 // The waiting worker takes over on the next launch (or when the player taps the note).
 
 const VERSION = '1.2.0';
-const BUILD = '9258bcb727';
+const BUILD = 'cedefa50d8';
 const CACHE = `frostfire-shell-${VERSION}-${BUILD}`;
 
 // Every file of the game shell, relative to the site root (public/). sw.js itself is not listed.
