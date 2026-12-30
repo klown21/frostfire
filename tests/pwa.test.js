@@ -98,6 +98,48 @@ test('index.html has the version label, the update note and the Home Screen hint
   assert.match(html, /id="update-note"[^>]*\bhidden\b/);
 });
 
+test('index.html has the camp hub, the snow road trip, the store and the mock ad panel', () => {
+  for (const id of [
+    'panel-title',
+    'start-btn',
+    'trip-btn',
+    'store-btn',
+    'bonus-ad-btn',
+    'res-row',
+    'upgrades',
+    'retry-ad-btn',
+    'ad-slot-over',
+    'to-hub-btn',
+    'trip-screen',
+    'road',
+    'trip-exit',
+    'trip-freeze-fill',
+    'trip-cargo-fill',
+    'trip-brake',
+    'trip-boost',
+    'trip-result',
+    'trip-ad-btn',
+    'trip-again-btn',
+    'ad-slot-trip',
+    'trip-hub-btn',
+    'store-screen',
+    'store-list',
+    'ad-panel',
+    'ad-close',
+  ]) {
+    assert.match(html, new RegExp(`id="${id}"`), `index.html has #${id}`);
+  }
+  // the ad slot and the rewarded ad buttons start hidden; the mock ad panel is clearly marked demo
+  assert.match(html, /id="ad-slot-over"[^>]*\bhidden\b/);
+  assert.match(html, /id="ad-slot-trip"[^>]*\bhidden\b/);
+  assert.match(html, /id="ad-slot-trip"[^>]*\bhidden\b/);
+  assert.match(html, /id="retry-ad-btn"[^>]*\bhidden\b/);
+  assert.match(html, /id="trip-ad-btn"[^>]*\bhidden\b/);
+  assert.match(html, /id="ad-panel"[^>]*\bhidden\b/);
+  assert.match(html, /DEMO/);
+  assert.match(html, /mock/);
+});
+
 // ---------------------------------------------------------------- full screen CSS
 
 test('the page is fixed to the screen: no scroll, no bounce, no zoom or callout on tap', () => {
@@ -137,7 +179,7 @@ test('the service worker precaches every file of the game shell', () => {
 
 test('the service worker version and build fingerprint match the game files', () => {
   assert.equal(swConst('VERSION'), APP_VERSION, 'sw.js VERSION equals APP_VERSION in version.js');
-  assert.equal(APP_VERSION, '1.1.0');
+  assert.equal(APP_VERSION, '1.2.0');
   const build = swConst('BUILD');
   assert.match(build, /^[0-9a-f]{10}$/, 'BUILD is a 10-character fingerprint (run npm run stamp)');
   assert.equal(build, fingerprintPublic(), 'BUILD matches the current files: run npm run stamp after a change');
@@ -177,7 +219,7 @@ test('cached files are stored without content-encoding, so compressed hosts stil
 
 // ---------------------------------------------------------------- game logic stays pure
 
-const GAME_MODULES = ['rules.js', 'minigames.js', 'session.js', 'version.js'];
+const GAME_MODULES = ['rules.js', 'minigames.js', 'session.js', 'version.js', 'camp.js', 'expedition.js', 'monetize.js'];
 
 test('the game logic has no DOM, browser storage or network calls', () => {
   const forbidden = /\b(document|window|localStorage|sessionStorage|navigator|indexedDB|caches|serviceWorker|XMLHttpRequest|fetch|alert|prompt|requestAnimationFrame|setInterval|setTimeout)\b/;
@@ -189,7 +231,7 @@ test('the game logic has no DOM, browser storage or network calls', () => {
 });
 
 test('the game logic imports only other game logic, never the browser shell', () => {
-  const allowed = new Set(['rules.js', 'minigames.js', 'session.js', 'version.js']);
+  const allowed = new Set(['rules.js', 'minigames.js', 'session.js', 'version.js', 'camp.js', 'expedition.js', 'monetize.js']);
   for (const name of GAME_MODULES) {
     const source = read(`src/${name}`);
     const imports = [...source.matchAll(/from\s+'\.\/([^']+)'/g)].map((m) => m[1]);
@@ -206,6 +248,9 @@ test('main.js wires the version label, the PWA glue and the Home Screen hint', (
   assert.match(main, /versionLabel\(APP_VERSION, pwa\.mode\)/);
   assert.match(main, /initPwa\(\{ store \}\)/);
   assert.match(main, /pwa\.hideInstallHint\(\)/);
+  // the ad panels are gated by the pure ad rules before they open
+  assert.match(main, /Money\.adSlotAllowed\(/);
+  assert.match(main, /Money\.rewardedAdAllowed\(/);
   // the game loop itself never calls the network
   assert.equal(/fetch\(|XMLHttpRequest/.test(main), false);
 });
@@ -258,7 +303,7 @@ test('the Home Screen hint shows once, on iPhone Safari, only outside the app', 
 });
 
 test('the version label says the version and the mode', () => {
-  assert.equal(versionLabel('1.1.0', 'app'), 'v1.1.0 · App');
-  assert.equal(versionLabel('1.1.0', 'browser'), 'v1.1.0 · Browser');
-  assert.equal(versionLabel(APP_VERSION, 'browser'), 'v1.1.0 · Browser');
+  assert.equal(versionLabel('1.2.0', 'app'), 'v1.2.0 · App');
+  assert.equal(versionLabel('1.2.0', 'browser'), 'v1.2.0 · Browser');
+  assert.equal(versionLabel(APP_VERSION, 'browser'), 'v1.2.0 · Browser');
 });
