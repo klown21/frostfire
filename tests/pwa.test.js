@@ -126,6 +126,23 @@ test('index.html has the camp hub, the snow road trip, the store and the mock ad
     'store-list',
     'ad-panel',
     'ad-close',
+    'resume-btn',
+    'rescue-screen',
+    'rescue-canvas',
+    'rescue-timer',
+    'rescue-safe',
+    'rescue-crates',
+    'rescue-heater',
+    'rescue-menu',
+    'rescue-result',
+    'rescue-result-score',
+    'rescue-result-detail',
+    'rescue-result-reward',
+    'rescue-result-purchases',
+    'rescue-ad-btn',
+    'rescue-again-btn',
+    'ad-slot-rescue',
+    'rescue-menu-btn',
   ]) {
     assert.match(html, new RegExp(`id="${id}"`), `index.html has #${id}`);
   }
@@ -136,6 +153,9 @@ test('index.html has the camp hub, the snow road trip, the store and the mock ad
   assert.match(html, /id="retry-ad-btn"[^>]*\bhidden\b/);
   assert.match(html, /id="trip-ad-btn"[^>]*\bhidden\b/);
   assert.match(html, /id="ad-panel"[^>]*\bhidden\b/);
+  assert.match(html, /id="rescue-ad-btn"[^>]*\bhidden\b/);
+  assert.match(html, /id="ad-slot-rescue"[^>]*\bhidden\b/);
+  assert.match(html, /id="rescue-result"[^>]*\bhidden\b/);
   assert.match(html, /DEMO/);
   assert.match(html, /mock/);
 });
@@ -179,7 +199,7 @@ test('the service worker precaches every file of the game shell', () => {
 
 test('the service worker version and build fingerprint match the game files', () => {
   assert.equal(swConst('VERSION'), APP_VERSION, 'sw.js VERSION equals APP_VERSION in version.js');
-  assert.equal(APP_VERSION, '1.2.0');
+  assert.equal(APP_VERSION, '1.3.0');
   const build = swConst('BUILD');
   assert.match(build, /^[0-9a-f]{10}$/, 'BUILD is a 10-character fingerprint (run npm run stamp)');
   assert.equal(build, fingerprintPublic(), 'BUILD matches the current files: run npm run stamp after a change');
@@ -219,7 +239,7 @@ test('cached files are stored without content-encoding, so compressed hosts stil
 
 // ---------------------------------------------------------------- game logic stays pure
 
-const GAME_MODULES = ['rules.js', 'minigames.js', 'session.js', 'version.js', 'camp.js', 'expedition.js', 'monetize.js'];
+const GAME_MODULES = ['rules.js', 'minigames.js', 'session.js', 'version.js', 'camp.js', 'expedition.js', 'rescue.js', 'monetize.js'];
 
 test('the game logic has no DOM, browser storage or network calls', () => {
   const forbidden = /\b(document|window|localStorage|sessionStorage|navigator|indexedDB|caches|serviceWorker|XMLHttpRequest|fetch|alert|prompt|requestAnimationFrame|setInterval|setTimeout)\b/;
@@ -231,7 +251,7 @@ test('the game logic has no DOM, browser storage or network calls', () => {
 });
 
 test('the game logic imports only other game logic, never the browser shell', () => {
-  const allowed = new Set(['rules.js', 'minigames.js', 'session.js', 'version.js', 'camp.js', 'expedition.js', 'monetize.js']);
+  const allowed = new Set(['rules.js', 'minigames.js', 'session.js', 'version.js', 'camp.js', 'expedition.js', 'rescue.js', 'monetize.js']);
   for (const name of GAME_MODULES) {
     const source = read(`src/${name}`);
     const imports = [...source.matchAll(/from\s+'\.\/([^']+)'/g)].map((m) => m[1]);
@@ -303,7 +323,33 @@ test('the Home Screen hint shows once, on iPhone Safari, only outside the app', 
 });
 
 test('the version label says the version and the mode', () => {
-  assert.equal(versionLabel('1.2.0', 'app'), 'v1.2.0 · App');
-  assert.equal(versionLabel('1.2.0', 'browser'), 'v1.2.0 · Browser');
-  assert.equal(versionLabel(APP_VERSION, 'browser'), 'v1.2.0 · Browser');
+  assert.equal(versionLabel('1.3.0', 'app'), 'v1.3.0 · App');
+  assert.equal(versionLabel('1.3.0', 'browser'), 'v1.3.0 · Browser');
+  assert.equal(versionLabel(APP_VERSION, 'browser'), 'v1.3.0 · Browser');
+});
+
+test('the shell opens on the rescue slice and keeps the hub, store and mock ads behind it', () => {
+  const main = read('src/main.js');
+  // the rescue shell is wired to the rules and the renderer; the rescue run is created at start
+  const shell = read('src/rescue-shell.js');
+  assert.match(main, /import\s*\{\s*createRescueShell\s*\}\s*from\s*'\.\/rescue-shell\.js'/);
+  assert.match(shell, /import\s*\{\s*RESCUE,\s*createRescue,\s*retryRescue,\s*updateRescue\s*\}\s*from\s*'\.\/rescue\.js'/);
+  assert.match(shell, /import\s*\{\s*createRescueRenderer\s*\}\s*from\s*'\.\/rescue-render\.js'/);
+  assert.match(shell, /let run = createRescue\(\)/);
+  assert.match(shell, /updateRescue\(run, dt, input\(\)\)/);
+  assert.match(shell, /renderer\.render\(ctx, run, time, cosmetics\)/);
+  assert.match(main, /rescueShell\.frame\(dt, view\.time, Money\.cosmetics\(money\), Boolean\(ad \|\| viewState\.storeOpen\)\)/);
+  // the hub menu is closed at start (no mode menu in front of the play screen)
+  assert.match(main, /hubOpen: false/);
+  assert.match(main, /const showTitle = s\.phase === PHASE\.TITLE && viewState\.hubOpen;/);
+  // store, mock ads and the camp emergency stay reachable from the hub
+  for (const id of ['store-btn', 'bonus-ad-btn', 'start-btn', 'trip-btn', 'resume-btn']) {
+    assert.match(html, new RegExp(`id="${id}"`), `the hub still has #${id}`);
+  }
+  // the rescue result screen has its own ad slot and rewarded retry button, gated by the ad rules
+  assert.match(main, /ui\.adSlotRescue\.hidden = !\(slot && v\.screen === 'rescue-result'\)/);
+  assert.match(main, /ui\.rescueAdBtn\.hidden = !\(v\.screen === 'rescue-result' && Money\.rewardedAdAllowed\(v, money\)\)/);
+  // the renderer only draws; the rules stay in rescue.js
+  const renderer = read('src/rescue-render.js');
+  assert.equal(/updateRescue|createRescue\(|retryRescue/.test(renderer), false, 'the renderer changes no game state');
 });
