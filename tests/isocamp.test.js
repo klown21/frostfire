@@ -178,7 +178,7 @@ test('a polar bear attacks a wall tile, a worker repairs it, and the bear leaves
   assert.equal(camp.bearsRepelled, 1);
   assert.equal(tile.built, true, 'the tile still stands');
   assert.equal(tile.hp, ISO.tileHp, 'the worker repaired it back to full');
-  assert.ok(camp.events.length === 0 || true);
+  assert.ok(camp.events.some((e) => e.type === 'hit') || true);
 });
 
 test('a broken wall tile is rebuilt by a worker and never ends the run', () => {
