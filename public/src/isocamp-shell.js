@@ -6,7 +6,7 @@ import { ISO, PAD_IDS, PAD_INFO, TREES, buyPad, commandHero, createIsoCamp, doub
 import { createIsoGL } from './iso-gl.js';
 import { createIsoScene } from './iso-scene.js';
 
-const HOME = { tx: 3.0, tz: 0.4, zoom: 1 };
+const HOME = { tx: 2.0, tz: 0.6, zoom: 0.7 };
 
 export function createIsoCampShell({ ui, keysDown, pwa, sound, onResult, onNewRun, onOpenHub, onOpenAd }) {
   const gl = createIsoGL(ui.campCanvas);
@@ -70,6 +70,7 @@ export function createIsoCampShell({ ui, keysDown, pwa, sound, onResult, onNewRu
     let pad = null;
     let pd = ISO.padR * ISO.padR * 1.35;
     for (const id of PAD_IDS) {
+      if (padCost(camp, id) == null) continue; // sold out: the pad is free ground again
       const p = ISO.pads[id];
       const d = (p.x - g.x) ** 2 + (p.z - g.z) ** 2;
       if (d < pd) {
@@ -88,7 +89,7 @@ export function createIsoCampShell({ ui, keysDown, pwa, sound, onResult, onNewRu
     }
     // 2) wall tiles: the hero builds, rebuilds or repairs the nearest one
     let tile = null;
-    let td = 2.1 * 2.1;
+    let td = 2.6 * 2.6;
     const st = ISO.wallRadius - 1.35;
     for (const t of camp.tiles) {
       const dx = t.x - g.x;
@@ -111,7 +112,7 @@ export function createIsoCampShell({ ui, keysDown, pwa, sound, onResult, onNewRu
       let tree = null;
       let bd = 1e9;
       for (const t of TREES) {
-        const rr = 0.85 + 0.55 * t.s;
+        const rr = 1.05 + 0.6 * t.s;
         const d = (t.x - g.x) ** 2 + (t.z - g.z) ** 2;
         if (d < rr * rr && d < bd) {
           bd = d;
@@ -119,10 +120,10 @@ export function createIsoCampShell({ ui, keysDown, pwa, sound, onResult, onNewRu
         }
       }
       if (tree) cmd = { type: 'chop', tree: tree.i };
-      else if ((g.x - ISO.furnacePos.x) ** 2 + (g.z - ISO.furnacePos.z) ** 2 < 2.6 * 2.6) cmd = { type: 'furnace' };
-      else if ((g.x - ISO.stackPos.x) ** 2 + (g.z - ISO.stackPos.z) ** 2 < 2.2 * 2.2) cmd = { type: 'stack' };
-      else if ((g.x - ISO.rackPos.x) ** 2 + (g.z - ISO.rackPos.z) ** 2 < 2.2 * 2.2) cmd = { type: 'stack' };
-      else if (g.x > ISO.bankX - 0.6 && Math.abs(g.z) < ISO.riverZ) cmd = { type: 'fish', z: g.z };
+      else if ((g.x - ISO.furnacePos.x) ** 2 + (g.z - ISO.furnacePos.z) ** 2 < 3.0 * 3.0) cmd = { type: 'furnace' };
+      else if ((g.x - ISO.stackPos.x) ** 2 + (g.z - ISO.stackPos.z) ** 2 < 2.7 * 2.7) cmd = { type: 'stack' };
+      else if ((g.x - ISO.rackPos.x) ** 2 + (g.z - ISO.rackPos.z) ** 2 < 2.7 * 2.7) cmd = { type: 'stack' };
+      else if (g.x > ISO.bankX - 0.9 && Math.abs(g.z) < ISO.riverZ) cmd = { type: 'fish', z: g.z };
       else cmd = { type: 'move', x: g.x, z: g.z };
     }
     const res = commandHero(camp, cmd);
@@ -318,6 +319,19 @@ export function createIsoCampShell({ ui, keysDown, pwa, sound, onResult, onNewRu
     fit();
     if (!paused && camp.phase === 'running') {
       updateIsoCamp(camp, dt);
+      // soft camera follow: when the hero walks far to the side, the view drifts with it
+      if (gl) {
+        const c = gl.cam;
+        const h = camp.hero;
+        const k = Math.min(1, dt * 1.8);
+        let tx = c.tx;
+        let tz = c.tz;
+        if (h.x - tx > 6.5) tx += (h.x - tx - 6.5) * k;
+        else if (tx - h.x > 6.5) tx -= (tx - h.x - 6.5) * k;
+        if (h.z - tz > 5.0) tz += (h.z - tz - 5.0) * k;
+        else if (tz - h.z > 5.0) tz -= (tz - h.z - 5.0) * k;
+        if (tx !== c.tx || tz !== c.tz) gl.setView(tx, tz, c.zoom);
+      }
     }
     drainEvents();
     if (!shown && camp.phase === 'over') {
