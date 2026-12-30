@@ -40,6 +40,16 @@ test('sound is off by default and can be switched on and off', () => {
   assert.equal(store.sound(), false);
 });
 
+test('the Home Screen hint is remembered as seen after it was shown once', () => {
+  const storage = memoryStorage();
+  const store = createStore(storage);
+  assert.equal(store.installHintSeen(), false);
+  store.setInstallHintSeen();
+  assert.equal(store.installHintSeen(), true);
+  assert.equal(createStore(storage).installHintSeen(), true, 'a new store on the same device reads it back');
+  assert.equal(createStore(memoryStorage({ 'frostfire.installHint': 'nope' })).installHintSeen(), false);
+});
+
 test('the game still works when storage is missing or throws', () => {
   const broken = {
     getItem() {
@@ -59,4 +69,6 @@ test('the game still works when storage is missing or throws', () => {
   assert.equal(none.best(), 0);
   assert.equal(none.setBest(2), 2);
   assert.equal(none.sound(), false);
+  assert.equal(none.installHintSeen(), false);
+  assert.doesNotThrow(() => none.setInstallHintSeen());
 });
