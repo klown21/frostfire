@@ -30,6 +30,7 @@ import {
 import { CFG, createCamp } from '../public/src/rules.js';
 import { PHASE, createSession, returnToTitle, reviveRun, startRun, update } from '../public/src/session.js';
 import { createTrip } from '../public/src/expedition.js';
+import { RESCUE, createRescue, updateRescue } from '../public/src/rescue.js';
 import { DT, botTick, fixed, runBot } from './helpers.js';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -44,21 +45,52 @@ const SCREEN_VIEWS = [
   { screen: 'run-summary', runActive: false, emergencyActive: false, tripActive: false },
   { screen: 'trip', runActive: false, emergencyActive: false, tripActive: true },
   { screen: 'trip-result', runActive: false, emergencyActive: false, tripActive: false },
+  { screen: 'rescue', runActive: false, emergencyActive: false, tripActive: false, rescueActive: true },
+  { screen: 'rescue-result', runActive: false, emergencyActive: false, tripActive: false },
   { screen: 'store', runActive: false, emergencyActive: false, tripActive: false },
 ];
 
 test('HARD RULE: the ad slot shows only between completed runs, never during play or an emergency', () => {
   for (const view of SCREEN_VIEWS) {
     const allowed = adSlotAllowed(view);
-    const expect = view.screen === 'run-summary' || view.screen === 'trip-result';
+    const expect = view.screen === 'run-summary' || view.screen === 'trip-result' || view.screen === 'rescue-result';
     assert.equal(allowed, expect, `ad slot on ${view.screen} is ${expect}`);
   }
   assert.equal(adSlotAllowed({}), false, 'no screen, no ad');
   // any active state blocks the slot even if a caller passes a summary screen by mistake
-  for (const active of [{ runActive: true }, { emergencyActive: true }, { tripActive: true }]) {
+  for (const active of [{ runActive: true }, { emergencyActive: true }, { tripActive: true }, { rescueActive: true }]) {
     assert.equal(adSlotAllowed({ screen: 'run-summary', ...active }), false);
     assert.equal(adSlotAllowed({ screen: 'trip-result', ...active }), false);
+    assert.equal(adSlotAllowed({ screen: 'rescue-result', ...active }), false);
   }
+});
+
+test('HARD RULE: a rescue run in progress blocks every ad; ads appear only on the rescue result', () => {
+  const state = createMonetizeState();
+  const run = createRescue();
+  const view = () => {
+    const done = run.phase === 'won' || run.phase === 'lost';
+    return { screen: done ? 'rescue-result' : 'rescue', runActive: false, emergencyActive: false, tripActive: false, rescueActive: !done };
+  };
+  // before the first input (ready) and while running: no ad of any kind
+  assert.equal(run.phase, 'ready');
+  assert.equal(view().screen, 'rescue');
+  assert.equal(adSlotAllowed(view(), state), false);
+  assert.equal(rewardedAdAllowed(view(), state), false);
+  for (let i = 0; i < 120; i++) updateRescue(run, 1 / 60, { active: true, target: { x: RESCUE.campX, y: 100 } });
+  assert.equal(run.phase, 'running');
+  assert.equal(adSlotAllowed(view(), state), false, 'no ad slot while the plow drives');
+  assert.equal(rewardedAdAllowed(view(), state), false, 'no rewarded ad while the plow drives');
+  // run the timer out: only now may the slot and the rewarded retry show
+  for (let i = 0; i < 60 * 160 && run.phase === 'running'; i++) updateRescue(run, 1 / 60, { active: false });
+  assert.equal(run.phase, 'lost');
+  assert.equal(view().screen, 'rescue-result');
+  assert.equal(adSlotAllowed(view(), state), true);
+  assert.equal(rewardedAdAllowed(view(), state), true);
+  // after the demo ad removal item is owned, neither shows
+  buyItem(state, 'remove_ads');
+  assert.equal(adSlotAllowed(view(), state), false);
+  assert.equal(rewardedAdAllowed(view(), state), false);
 });
 
 test('HARD RULE: every core session phase maps to a screen where no ad can show during the emergency', () => {
@@ -126,16 +158,18 @@ test('rewarded ads are offered only on idle screens, and never after the ad remo
   assert.equal(rewardedAdAllowed({ screen: 'store' }, state), false);
   assert.equal(rewardedAdAllowed({ screen: 'hub', emergencyActive: true }, state), false);
   assert.equal(rewardedAdAllowed({ screen: 'hub', tripActive: true }, state), false);
+  assert.equal(rewardedAdAllowed({ screen: 'hub', rescueActive: true }, state), false, 'no rewarded ad while the rescue plow drives');
+  assert.equal(rewardedAdAllowed({ screen: 'rescue-result' }, state), true);
   buyItem(state, 'remove_ads');
   assert.equal(state.removeAds, true);
-  for (const screen of ['hub', 'run-summary', 'trip-result']) {
+  for (const screen of ['hub', 'run-summary', 'trip-result', 'rescue-result']) {
     assert.equal(rewardedAdAllowed({ screen }, state), false, `${screen} has no rewarded button after ad removal`);
   }
   assert.equal(adSlotAllowed({ screen: 'run-summary' }, state), false, 'the ad slot stays off after ad removal');
 });
 
 test('all shell screens are known names', () => {
-  for (const name of ['hub', 'emergency', 'run-summary', 'trip', 'trip-result', 'store']) assert.ok(SCREENS.includes(name));
+  for (const name of ['hub', 'emergency', 'run-summary', 'trip', 'trip-result', 'rescue', 'rescue-result', 'store']) assert.ok(SCREENS.includes(name));
   assert.equal(screenForSession(PHASE.TITLE), 'hub');
   assert.equal(screenForSession(PHASE.OVER), 'run-summary');
   for (const p of [PHASE.INTRO, PHASE.PLAY, PHASE.DAWN]) assert.equal(screenForSession(p), 'emergency');
@@ -264,7 +298,7 @@ test('HARD RULE: mock purchase state does not unlock any survival advantage', ()
   assert.equal(CFG.coldPenalty, 1.8);
 
   // the pure logic never imports the monetization module
-  for (const file of ['rules.js', 'minigames.js', 'session.js', 'camp.js', 'expedition.js']) {
+  for (const file of ['rules.js', 'minigames.js', 'session.js', 'camp.js', 'expedition.js', 'rescue.js']) {
     const src = read(`public/src/${file}`);
     assert.equal(/monetize/.test(src), false, `${file} does not depend on the store or ads`);
   }
@@ -343,7 +377,7 @@ test('"Back to camp" leaves the run and returns to the camp hub', () => {
 // ---------------------------------------------------------------- no network, no real services
 
 test('the mock layer makes no network calls and names no real ad or payment service', () => {
-  for (const file of ['monetize.js', 'camp.js', 'expedition.js']) {
+  for (const file of ['monetize.js', 'camp.js', 'expedition.js', 'rescue.js']) {
     const src = read(`public/src/${file}`);
     const bad = src.match(/\b(fetch|XMLHttpRequest|WebSocket|sendBeacon|localStorage|sessionStorage|indexedDB)\b/);
     assert.equal(bad, null, `${file} must not use ${bad && bad[0]}`);
