@@ -228,7 +228,7 @@ test('the service worker precaches every file of the game shell', () => {
 
 test('the service worker version and build fingerprint match the game files', () => {
   assert.equal(swConst('VERSION'), APP_VERSION, 'sw.js VERSION equals APP_VERSION in version.js');
-  assert.equal(APP_VERSION, '2.0.0');
+  assert.equal(APP_VERSION, '2.1.0');
   const build = swConst('BUILD');
   assert.match(build, /^[0-9a-f]{10}$/, 'BUILD is a 10-character fingerprint (run npm run stamp)');
   assert.equal(build, fingerprintPublic(), 'BUILD matches the current files: run npm run stamp after a change');
@@ -352,9 +352,9 @@ test('the Home Screen hint shows once, on iPhone Safari, only outside the app', 
 });
 
 test('the version label says the version and the mode', () => {
-  assert.equal(versionLabel('2.0.0', 'app'), 'v2.0.0 · App');
-  assert.equal(versionLabel('2.0.0', 'browser'), 'v2.0.0 · Browser');
-  assert.equal(versionLabel(APP_VERSION, 'browser'), 'v2.0.0 · Browser');
+  assert.equal(versionLabel('2.1.0', 'app'), 'v2.1.0 · App');
+  assert.equal(versionLabel('2.1.0', 'browser'), 'v2.1.0 · Browser');
+  assert.equal(versionLabel(APP_VERSION, 'browser'), 'v2.1.0 · Browser');
 });
 
 test('the shell opens straight into the 3D snow camp and keeps the rescue slice, hub, store and mock ads behind it', () => {
@@ -402,6 +402,13 @@ test('the shell opens straight into the 3D snow camp and keeps the rescue slice,
   // the rescue result screen keeps its own ad slot and rewarded retry button, gated by the ad rules
   assert.match(main, /ui\.adSlotRescue\.hidden = !\(slot && v\.screen === 'rescue-result'\)/);
   assert.match(main, /ui\.rescueAdBtn\.hidden = !\(v\.screen === 'rescue-result' && Money\.rewardedAdAllowed\(v, money\)\)/);
+  // v2.1: the hero is controlled by taps; helpers stay optional (hired on the worker pad)
+  assert.match(shell, /commandHero\(camp, cmd\)/);
+  assert.match(shell, /cmd = \{ type: 'chop', tree: tree\.i \}/);
+  assert.match(shell, /cmd = \{ type: 'fish', z: g\.z \}/);
+  assert.match(shell, /cmd = \{ type: 'tile', index: tile\.i \}/);
+  assert.match(scene, /camp\.hero/);
+  assert.equal(/startWorkers: 0,/.test(read('src/isocamp.js')), true, 'no free helpers at the start');
   // the renderer only draws; the rules stay in rescue.js and isocamp.js
   const renderer = read('src/rescue-render.js');
   assert.equal(/updateRescue|createRescue\(|retryRescue/.test(renderer), false, 'the renderer changes no game state');
