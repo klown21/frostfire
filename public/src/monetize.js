@@ -7,7 +7,7 @@
 export const DEMO_LABEL = 'DEMO - mock items, mock prices, no real money';
 export const AD_SECONDS = 5;
 
-export const SCREENS = Object.freeze(['hub', 'emergency', 'run-summary', 'trip', 'trip-result', 'store']);
+export const SCREENS = Object.freeze(['hub', 'emergency', 'run-summary', 'trip', 'trip-result', 'rescue', 'rescue-result', 'store']);
 
 export const STORE_ITEMS = Object.freeze([
   { id: 'skin_ember', kind: 'skin', name: 'Ember camp', icon: '🔥', price: 0, default: true, note: 'The classic warm camp' },
@@ -21,7 +21,7 @@ export const STORE_ITEMS = Object.freeze([
 
 export const REWARDS = Object.freeze({
   bonus: Object.freeze({ id: 'bonus', title: 'Bonus supplies', text: '+3 🪵  +2 🍖  +1 💊', grant: Object.freeze({ wood: 3, food: 2, medicine: 1 }) }),
-  retry: Object.freeze({ id: 'retry', title: 'One extra rescue attempt', text: 'Continue the same night with a full fire, warmth and crew' }),
+  retry: Object.freeze({ id: 'retry', title: 'One extra rescue attempt', text: 'Continue where you lost: camp fire reset, or +45 s in the snow' }),
 });
 
 const DEFAULT_OWNED = STORE_ITEMS.filter((i) => i.default).map((i) => i.id);
@@ -85,15 +85,15 @@ export function cosmetics(state) {
 /** True when the ad slot may be on screen. Hard rule: only after a completed run. */
 export function adSlotAllowed(view = {}, state = null) {
   if (state && normalizeMonetize(state).removeAds) return false;
-  if (view.runActive || view.emergencyActive || view.tripActive) return false;
-  return view.screen === 'run-summary' || view.screen === 'trip-result';
+  if (view.runActive || view.emergencyActive || view.tripActive || view.rescueActive) return false;
+  return view.screen === 'run-summary' || view.screen === 'trip-result' || view.screen === 'rescue-result';
 }
 
 /** True when a rewarded ad button may be offered. Never during play or an emergency. */
 export function rewardedAdAllowed(view = {}, state = null) {
   if (state && normalizeMonetize(state).removeAds) return false;
-  if (view.runActive || view.emergencyActive || view.tripActive) return false;
-  return view.screen === 'hub' || view.screen === 'run-summary' || view.screen === 'trip-result';
+  if (view.runActive || view.emergencyActive || view.tripActive || view.rescueActive) return false;
+  return view.screen === 'hub' || view.screen === 'run-summary' || view.screen === 'trip-result' || view.screen === 'rescue-result';
 }
 
 /** Maps a core session phase to the screen name the shell shows. */
@@ -107,6 +107,12 @@ export function screenForSession(phase) {
 export function screenForTrip(trip) {
   if (!trip) return 'hub';
   return trip.phase === 'done' ? 'trip-result' : 'trip';
+}
+
+/** Maps a rescue run to the screen name the shell shows. */
+export function screenForRescue(run) {
+  if (!run) return 'rescue';
+  return run.phase === 'won' || run.phase === 'lost' ? 'rescue-result' : 'rescue';
 }
 
 // ---------------------------------------------------------------- mock ad panel
@@ -162,11 +168,21 @@ export function purchaseSummary(state) {
 export function buildRunSummary({ kind = 'emergency', score = 0, nights = 0, rescued = 0, reward = {}, state = null } = {}) {
   const safe = normalizeMonetize(state);
   const parts = ['wood', 'food', 'medicine'].filter((k) => (reward[k] || 0) > 0).map((k) => `+${reward[k]} ${k}`);
+  const scoreText =
+    kind === 'trip'
+      ? `${score} trip points`
+      : kind === 'rescue'
+        ? `${score} rescue points`
+        : `${score} ${score === 1 ? 'night' : 'nights'} survived`;
+  const detail =
+    kind === 'trip' || kind === 'rescue'
+      ? `${rescued} rescued`
+      : `${nights} ${nights === 1 ? 'night' : 'nights'} in the camp`;
   return {
     kind,
     score,
-    scoreText: kind === 'trip' ? `${score} trip points` : `${score} ${score === 1 ? 'night' : 'nights'} survived`,
-    detail: kind === 'trip' ? `${rescued} rescued` : `${nights} ${nights === 1 ? 'night' : 'nights'} in the camp`,
+    scoreText,
+    detail,
     rewardText: parts.length ? parts.join('  ') : 'No supplies earned',
     purchaseText: purchaseSummary(safe),
     adsRemoved: safe.removeAds,
