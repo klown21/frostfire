@@ -309,6 +309,15 @@ export function createIsoScene(gl) {
         const side = k % 2 ? 1 : -1;
         push(w.log, ISO.stackPos.x + 0.07 * Math.sin(k * 1.7), 0.63 + row * 0.4, ISO.stackPos.z + side * 0.27, 0.04 * Math.sin(k * 2.3), 1, 1, 1, C.white);
       }
+      // logs dropped at the trees by the auto-chop hero, waiting for the haul helper
+      const pile = camp.pile;
+      if (pile && pile.logs > 0) {
+        for (let k = 0; k < Math.min(pile.logs, ISO.pileMax); k++) {
+          const ox = ((k % 3) - 1) * 0.44;
+          const oz = Math.floor(k / 3) * 0.44 - 0.18;
+          push(w.log, pile.x + ox, 0.3, pile.z + oz, 0.25 + 0.4 * k, 1, 1, 1, C.white);
+        }
+      }
       // fish stack on the rack
       const fish = Math.min(camp.rack.fish, 24);
       for (let k = 0; k < fish; k++) {
@@ -319,13 +328,14 @@ export function createIsoScene(gl) {
 
       // workers, with the log or fish they carry
       for (const wk of camp.workers) {
-        const busyMove = wk.state === 'toTree' || wk.state === 'toStack' || wk.state === 'toRack' || wk.state === 'toRiver' || (wk.state === 'task' && wk.task && wk.task.phase === 'go');
+        const busyMove = wk.state === 'toTree' || wk.state === 'toStack' || wk.state === 'toRack' || wk.state === 'toRiver' || wk.state === 'toPile' || wk.state === 'toStack' || (wk.state === 'task' && wk.task && wk.task.phase === 'go');
         const bob = busyMove ? Math.abs(Math.sin(wk.bob * 9)) * 0.1 : Math.sin(wk.bob * 3.2) * 0.02;
         let rot = wk.facing;
         if (wk.state === 'chop' || wk.state === 'fish' || (wk.state === 'task' && wk.task && wk.task.phase === 'work')) rot += Math.sin(wk.bob * 13) * 0.3;
         const onYard = Math.hypot(wk.x, wk.z) < ISO.yardR ? 0.24 : 0.06;
         const carrier = wk.state === 'task' && wk.task && wk.task.phase === 'work' ? Math.sin(wk.bob * 13) * 0.08 : 0;
-        push(w.worker, wk.x, onYard + bob, wk.z, rot, 1, 1, 1, wk.job === 'fish' ? [0.86, 1.04, 1.12] : C.white);
+        const wtint = wk.job === 'fish' ? [0.86, 1.04, 1.12] : wk.job === 'foreman' ? [1.2, 1.12, 0.62] : wk.job === 'haul' ? [1.18, 0.92, 0.78] : C.white;
+        push(w.worker, wk.x, onYard + bob, wk.z, rot, wk.job === 'foreman' ? 1.12 : 1, wk.job === 'foreman' ? 1.12 : 1, wk.job === 'foreman' ? 1.12 : 1, wtint);
         if (wk.carry === 'log') push(w.log, wk.x - Math.sin(rot) * 0.05, onYard + 1.3 + bob, wk.z - Math.cos(rot) * 0.05, rot + Math.PI / 2, 0.8, 0.85, 1, C.white);
         if (wk.carry === 'fish') push(w.fish, wk.x, onYard + 1.32 + bob, wk.z, rot + Math.PI / 2, 0.85, 0.9, 0.9, C.white);
         if (carrier) {

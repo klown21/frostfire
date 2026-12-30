@@ -215,9 +215,9 @@ export function createIsoGL(canvas) {
       return true;
     },
     setView(tx, tz, zoom) {
-      cam.tx = Math.max(-6, Math.min(10, tx));
+      cam.tx = Math.max(-7, Math.min(11, tx));
       cam.tz = Math.max(-7, Math.min(7, tz));
-      cam.zoom = Math.max(0.8, Math.min(2.6, zoom));
+      cam.zoom = Math.max(0.6, Math.min(2.6, zoom));
     },
     resize(w, h, dpr) {
       cssW = Math.max(1, w);
