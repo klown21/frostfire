@@ -1,18 +1,24 @@
 // main.js - DOM, input, game loop and effects for Frostfire.
-// The game rules live in rules.js / minigames.js / session.js; this file only drives them.
+// The rules live in rules.js / minigames.js / session.js / camp.js / expedition.js / monetize.js;
+// this file only drives them and draws the screens.
 
 import { CFG, clamp } from './rules.js';
 import { FIELD } from './minigames.js';
-import { PHASE, createSession, skipRound, startRun, tap, update } from './session.js';
+import { PHASE, createSession, returnToTitle, reviveRun, skipRound, startRun, tap, update } from './session.js';
 import { createStore } from './storage.js';
 import { createSound } from './audio.js';
 import { render } from './render.js';
 import { APP_VERSION } from './version.js';
 import { initPwa, versionLabel } from './pwa.js';
+import * as Camp from './camp.js';
+import * as Trip from './expedition.js';
+import * as Money from './monetize.js';
+import { renderTrip } from './trip-render.js';
 
 const $ = (id) => document.getElementById(id);
 
 const ui = {
+  app: $('app'),
   night: $('hud-night'),
   best: $('hud-best'),
   crew: $('hud-crew'),
@@ -34,6 +40,11 @@ const ui = {
   panelDawn: $('panel-dawn'),
   panelOver: $('panel-over'),
   startBtn: $('start-btn'),
+  tripBtn: $('trip-btn'),
+  storeBtn: $('store-btn'),
+  bonusAdBtn: $('bonus-ad-btn'),
+  resRow: $('res-row'),
+  upgrades: $('upgrades'),
   titleBest: $('title-best'),
   titleBestLabel: $('title-best-label'),
   dawnTitle: $('dawn-title'),
@@ -42,13 +53,58 @@ const ui = {
   overTitle: $('over-title'),
   overScore: $('over-score'),
   overScoreLabel: $('over-score-label'),
+  overReward: $('over-reward'),
+  overPurchases: $('over-purchases'),
+  retryAdBtn: $('retry-ad-btn'),
+  adSlotOver: $('ad-slot-over'),
   overBest: $('over-best'),
   againBtn: $('again-btn'),
   overHint: $('over-hint'),
+  toHubBtn: $('to-hub-btn'),
   swapBtn: $('swap-btn'),
   swapCount: $('swap-count'),
   taskLabel: $('task-label'),
   version: $('version-label'),
+
+  // snow road trip
+  tripScreen: $('trip-screen'),
+  tripStage: document.querySelector('.trip-stage'),
+  road: $('road'),
+  tripExit: $('trip-exit'),
+  tripDist: $('trip-dist'),
+  tripTimer: $('trip-timer'),
+  tripSpeed: $('trip-speed'),
+  tripFreezeMeter: $('trip-freeze-meter'),
+  tripFreezeFill: $('trip-freeze-fill'),
+  tripFreezeVal: $('trip-freeze-val'),
+  tripCargoMeter: $('trip-cargo-meter'),
+  tripCargoFill: $('trip-cargo-fill'),
+  tripCargoVal: $('trip-cargo-val'),
+  tripHint: $('trip-hint'),
+  tripBrake: $('trip-brake'),
+  tripBoost: $('trip-boost'),
+  tripResult: $('trip-result'),
+  tripResultIcon: $('trip-result-icon'),
+  tripResultTitle: $('trip-result-title'),
+  tripResultScore: $('trip-result-score'),
+  tripResultDetail: $('trip-result-detail'),
+  tripResultReward: $('trip-result-reward'),
+  tripResultPurchases: $('trip-result-purchases'),
+  tripAdBtn: $('trip-ad-btn'),
+  tripAgainBtn: $('trip-again-btn'),
+  adSlotTrip: $('ad-slot-trip'),
+  tripHubBtn: $('trip-hub-btn'),
+
+  // store (mock)
+  storeScreen: $('store-screen'),
+  storeList: $('store-list'),
+  storeState: $('store-state'),
+  storeClose: $('store-close'),
+
+  // mock ad panel
+  adPanel: $('ad-panel'),
+  adReward: $('ad-reward'),
+  adClose: $('ad-close'),
 };
 
 const TASK_INFO = {
@@ -58,6 +114,7 @@ const TASK_INFO = {
 };
 
 const ctx = ui.canvas.getContext('2d');
+const roadCtx = ui.road.getContext('2d');
 
 function safeStorage() {
   try {
@@ -71,14 +128,25 @@ const store = createStore(safeStorage());
 const sound = createSound();
 sound.setEnabled(store.sound());
 
-// Home Screen hint, service worker and the version label ("v1.1.0 · App" or "v1.1.0 · Browser").
+// Home Screen hint, service worker and the version label ("v1.2.0 · App" or "v1.2.0 · Browser").
 const pwa = initPwa({ store });
 ui.version.textContent = versionLabel(APP_VERSION, pwa.mode);
 
+// Camp progress (hauled resources and upgrades) and the mock store state. Both are local only.
+let progress = Camp.normalizeProgress(store.campProgress());
+let money = Money.normalizeMonetize(store.monetizeState());
+const saveProgress = () => store.setCampProgress(progress);
+const saveMoney = () => store.setMonetizeState(money);
+
 let best = store.best();
 let newBest = false;
+let runGranted = { wood: 0, food: 0, medicine: 0 };
 
 const session = createSession();
+
+// Screens outside the camp emergency: the trip (null when not driving), the store, the mock ad.
+const viewState = { trip: null, storeOpen: false };
+let ad = null; // the open mock ad, or null
 
 // Visual-only state (particles, popups, snow). Game state is never stored here.
 const view = {
@@ -113,12 +181,48 @@ function fitCanvas() {
   ctx.imageSmoothingEnabled = true;
 }
 
+function fitRoad() {
+  const stage = ui.tripStage;
+  if (!stage) return;
+  const availW = stage.clientWidth;
+  const availH = stage.clientHeight;
+  if (availW <= 0 || availH <= 0) return;
+
+  const ratio = FIELD.h / FIELD.w;
+  const cssW = Math.max(140, Math.floor(Math.min(availW, availH / ratio)));
+  const cssH = Math.floor(cssW * ratio);
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+
+  ui.road.style.width = `${cssW}px`;
+  ui.road.style.height = `${cssH}px`;
+  ui.road.width = Math.round(cssW * dpr);
+  ui.road.height = Math.round(cssH * dpr);
+  roadCtx.setTransform(ui.road.width / FIELD.w, 0, 0, ui.road.height / FIELD.h, 0, 0);
+  roadCtx.imageSmoothingEnabled = true;
+}
+
 if (typeof ResizeObserver !== 'undefined') {
   new ResizeObserver(fitCanvas).observe(ui.stage);
+  new ResizeObserver(() => {
+    if (viewState.trip) fitRoad();
+  }).observe(ui.tripScreen);
 }
-window.addEventListener('resize', fitCanvas);
-window.addEventListener('orientationchange', () => setTimeout(fitCanvas, 120));
-if (window.visualViewport) window.visualViewport.addEventListener('resize', fitCanvas);
+window.addEventListener('resize', () => {
+  fitCanvas();
+  fitRoad();
+});
+window.addEventListener('orientationchange', () =>
+  setTimeout(() => {
+    fitCanvas();
+    fitRoad();
+  }, 120),
+);
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', () => {
+    fitCanvas();
+    fitRoad();
+  });
+}
 
 // ---------------------------------------------------------------- effects
 
@@ -227,6 +331,17 @@ function trackBest() {
   }
 }
 
+/** Adds the run reward to the camp. Only the difference is added after an extra attempt. */
+function grantRunReward() {
+  const target = Camp.rewardForRun(session.camp.score);
+  const add = {};
+  for (const k of Camp.RESOURCE_KEYS) add[k] = Math.max(0, target[k] - (runGranted[k] || 0));
+  runGranted = { ...target };
+  Camp.addResources(progress, add);
+  saveProgress();
+  updateHub();
+}
+
 function drainFx() {
   const list = session.fx;
   if (!list.length) return;
@@ -297,6 +412,7 @@ function drainFx() {
       case 'over': {
         trackBest();
         sound.over();
+        grantRunReward();
         break;
       }
       case 'skip': {
@@ -310,19 +426,56 @@ function drainFx() {
   list.length = 0;
 }
 
+// ---------------------------------------------------------------- trip events
+
+function drainTripFx(trip) {
+  const list = trip.fx;
+  if (!list.length) return;
+  for (const e of list) {
+    switch (e.type) {
+      case 'bump':
+        sound.spook();
+        break;
+      case 'warm':
+        if (!cache.warmAt || view.time - cache.warmAt > 0.5) {
+          cache.warmAt = view.time;
+          sound.catch();
+        }
+        break;
+      case 'cargoLost':
+        sound.lost();
+        break;
+      case 'loaded':
+      case 'site':
+        sound.start();
+        break;
+      case 'rescued':
+        sound.rescue();
+        break;
+      case 'failed':
+        sound.over();
+        break;
+      default:
+        break;
+    }
+  }
+  list.length = 0;
+}
+
 // ---------------------------------------------------------------- DOM sync
 
 function setText(el, value) {
-  if (el.textContent !== value) el.textContent = value;
+  if (el && el.textContent !== value) el.textContent = value;
 }
 
 function setWidth(el, pct) {
+  if (!el) return;
   const w = `${clamp(pct, 0, 100).toFixed(1)}%`;
   if (el.style.width !== w) el.style.width = w;
 }
 
 function setClass(el, name, on) {
-  if (el.classList.contains(name) !== on) el.classList.toggle(name, on);
+  if (el && el.classList.contains(name) !== on) el.classList.toggle(name, on);
 }
 
 const nights = (n) => `${n} ${n === 1 ? 'night' : 'nights'}`;
@@ -386,6 +539,9 @@ function syncOverlay() {
     setText(ui.overScoreLabel, s.camp.score === 1 ? 'night survived' : 'nights survived');
     setText(ui.overBest, newBest ? `New best: ${nights(best)}!` : `Best: ${nights(best)}`);
     setText(ui.overHint, byFire ? 'Tip: tap every log in the chop task.' : 'Tip: keep the fire high, and fish for warmth.');
+    const reward = Camp.rewardForRun(s.camp.score);
+    setText(ui.overReward, `🎁 Run reward: ${Camp.rewardText(reward)}`);
+    setText(ui.overPurchases, Money.purchaseSummary(money));
   }
 
   const showBanner = s.phase === PHASE.INTRO && s.round;
@@ -404,6 +560,34 @@ function syncOverlay() {
     setText(ui.bannerTitle, `${info.icon} ${info.name}`);
     setText(ui.bannerHint, info.hint);
   }
+}
+
+/** The live screen context for the ad rules: where the player is and what is running now. */
+function currentAdView() {
+  const trip = viewState.trip;
+  if (trip) {
+    if (trip.phase === 'done') return { screen: 'trip-result', runActive: false, emergencyActive: false, tripActive: false };
+    return { screen: 'trip', runActive: false, emergencyActive: false, tripActive: true };
+  }
+  if (viewState.storeOpen) return { screen: 'store', runActive: false, emergencyActive: false, tripActive: false };
+  const phase = session.phase;
+  return {
+    screen: Money.screenForSession(phase),
+    runActive: phase !== PHASE.TITLE && phase !== PHASE.OVER,
+    emergencyActive: phase === PHASE.INTRO || phase === PHASE.PLAY || phase === PHASE.DAWN,
+    tripActive: false,
+  };
+}
+
+/** Shows the ad slot and the rewarded ad buttons only where the ad rules allow them. */
+function syncAdUi() {
+  const v = currentAdView();
+  const slot = Money.adSlotAllowed(v, money);
+  ui.adSlotOver.hidden = !(slot && v.screen === 'run-summary');
+  ui.adSlotTrip.hidden = !(slot && v.screen === 'trip-result');
+  ui.retryAdBtn.hidden = !(v.screen === 'run-summary' && Money.rewardedAdAllowed(v, money));
+  ui.bonusAdBtn.hidden = !(v.screen === 'hub' && Money.rewardedAdAllowed(v, money));
+  ui.tripAdBtn.hidden = !(v.screen === 'trip-result' && Money.rewardedAdAllowed(v, money));
 }
 
 function syncUi() {
@@ -445,6 +629,42 @@ function syncUi() {
   setText(ui.taskLabel, task ? `${task.icon} ${task.name}` : '');
 
   syncOverlay();
+  syncAdUi();
+}
+
+function syncTripHud() {
+  const t = viewState.trip;
+  if (!t) return;
+  const round = (n) => Math.round(n);
+  const legLabel = t.leg === 'out' ? 'To site' : 'Home';
+  if (cache.tripLeg !== legLabel + round(t.dist)) {
+    cache.tripLeg = legLabel + round(t.dist);
+    setText(ui.tripDist, `${legLabel} ${round(t.dist)}`);
+  }
+  setText(ui.tripTimer, String(Math.max(0, Math.ceil(t.timer))));
+  setText(ui.tripSpeed, String(round(t.vehicle.speed)));
+  const freeze = t.survivors.length ? Math.min(...t.survivors.map((s) => s.freeze)) : -1;
+  if (freeze < 0) {
+    setText(ui.tripFreezeVal, '–');
+    setWidth(ui.tripFreezeFill, 0);
+    setClass(ui.tripFreezeMeter, 'low', false);
+  } else {
+    setText(ui.tripFreezeVal, String(Math.ceil(freeze)));
+    setWidth(ui.tripFreezeFill, freeze);
+    setClass(ui.tripFreezeMeter, 'low', freeze < 30);
+  }
+  const cargo = Trip.totalCargo(t.cargo);
+  setText(ui.tripCargoVal, String(cargo));
+  setWidth(ui.tripCargoFill, t.leg === 'back' ? t.cargoChill : 100);
+  setClass(ui.tripCargoMeter, 'low', t.leg === 'back' && t.cargoChill < 30);
+  setText(
+    ui.tripHint,
+    t.phase === 'site'
+      ? 'Loading at the site…'
+      : t.leg === 'out'
+        ? 'Hold left / right to steer'
+        : 'Reach a 🔥 warming tent before the freeze bar empties',
+  );
 }
 
 function updateSoundBtn() {
@@ -454,7 +674,195 @@ function updateSoundBtn() {
   ui.soundBtn.setAttribute('aria-label', on ? 'Turn sound off' : 'Turn sound on');
 }
 
-// ---------------------------------------------------------------- input
+// ---------------------------------------------------------------- camp hub, store and cosmetics
+
+function applyCosmetics() {
+  const c = Money.cosmetics(money);
+  for (const skin of ['ember', 'aurora', 'polar']) ui.app.classList.remove(`skin-${skin}`);
+  ui.app.classList.add(`skin-${c.skin.replace('skin_', '')}`);
+}
+
+function updateHub() {
+  // supplies
+  ui.resRow.textContent = '';
+  for (const key of Camp.RESOURCE_KEYS) {
+    const chip = document.createElement('span');
+    chip.className = 'res-chip';
+    chip.textContent = `${Camp.RESOURCE_ICON[key]} ${progress[key]}`;
+    chip.setAttribute('aria-label', `${progress[key]} ${key}`);
+    ui.resRow.append(chip);
+  }
+  if (progress.rescued > 0) {
+    const chip = document.createElement('span');
+    chip.className = 'res-chip';
+    chip.textContent = `🧑 ${progress.rescued} rescued`;
+    ui.resRow.append(chip);
+  }
+
+  // three upgrades only
+  ui.upgrades.textContent = '';
+  for (const key of Camp.UPGRADE_KEYS) {
+    const def = Camp.UPGRADES[key];
+    const level = progress.upgrades[key];
+    const cost = Camp.upgradeCost(progress, key);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'upgrade-btn';
+    btn.dataset.upgrade = key;
+    btn.disabled = !cost || !Camp.canAfford(progress, cost);
+    const costText = cost
+      ? Camp.RESOURCE_KEYS.filter((k) => cost[k] > 0)
+          .map((k) => `${Camp.RESOURCE_ICON[k]}${cost[k]}`)
+          .join(' ')
+      : 'MAX';
+    btn.textContent = `${def.icon} ${def.name} ${level}/${def.max} · ${costText}`;
+    btn.setAttribute('aria-label', `${def.name} level ${level} of ${def.max}. ${def.perk(level)}. ${cost ? `Next level costs ${costText}` : 'Maxed out'}`);
+    btn.addEventListener('click', () => {
+      const res = Camp.buyUpgrade(progress, key);
+      if (!res.ok) return;
+      saveProgress();
+      updateHub();
+      sound.hit(true);
+    });
+    ui.upgrades.append(btn);
+  }
+}
+
+function renderStore() {
+  ui.storeList.textContent = '';
+  const c = Money.cosmetics(money);
+  for (const item of Money.STORE_ITEMS) {
+    const owned = Money.owns(money, item.id);
+    const row = document.createElement('div');
+    row.className = `store-item${owned ? ' owned' : ''}`;
+    row.dataset.item = item.id;
+
+    const icon = document.createElement('span');
+    icon.className = 'store-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.textContent = item.icon;
+
+    const info = document.createElement('div');
+    info.className = 'store-info';
+    const name = document.createElement('b');
+    name.textContent = item.name;
+    const note = document.createElement('span');
+    note.className = 'store-note';
+    note.textContent = item.note;
+    const price = document.createElement('span');
+    price.className = 'store-price';
+    price.textContent = item.price === 0 ? 'Free · demo' : `${item.price.toFixed(2)} demo coins · mock price`;
+    info.append(name, note, price);
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn-soft store-btn';
+    if (!owned) {
+      btn.textContent = 'Buy (demo)';
+      btn.addEventListener('click', () => {
+        const res = Money.buyItem(money, item.id);
+        if (!res.ok) return;
+        saveMoney();
+        applyCosmetics();
+        renderStore();
+        updateHub();
+        sound.hit(true);
+      });
+    } else if (item.kind === 'skin') {
+      const on = c.skin === item.id;
+      btn.textContent = on ? 'Equipped' : 'Use';
+      btn.disabled = on;
+      btn.addEventListener('click', () => {
+        if (Money.equipItem(money, item.id).ok) {
+          saveMoney();
+          applyCosmetics();
+          renderStore();
+        }
+      });
+    } else if (item.kind === 'vehicle') {
+      const on = c.vehicle === item.id;
+      btn.textContent = on ? 'Equipped' : 'Use';
+      btn.disabled = on;
+      btn.addEventListener('click', () => {
+        if (Money.equipItem(money, item.id).ok) {
+          saveMoney();
+          renderStore();
+        }
+      });
+    } else {
+      btn.textContent = 'Owned';
+      btn.disabled = true;
+    }
+
+    row.append(icon, info, btn);
+    ui.storeList.append(row);
+  }
+  setText(ui.storeState, Money.purchaseSummary(money));
+}
+
+function openStore() {
+  viewState.storeOpen = true;
+  ui.storeScreen.hidden = false;
+  renderStore();
+  syncAdUi();
+}
+
+function closeStore() {
+  viewState.storeOpen = false;
+  ui.storeScreen.hidden = true;
+  updateHub();
+  syncAdUi();
+}
+
+// ---------------------------------------------------------------- mock ad panel
+
+/** Opens the demo ad panel. Refuses when the ad rules do not allow it on this screen. */
+function openMockAd(rewardId) {
+  if (ad) return false;
+  const v = currentAdView();
+  if (rewardId === 'slot') {
+    if (!Money.adSlotAllowed(v, money)) return false;
+  } else {
+    if (!Money.rewardedAdAllowed({ ...v, screen: v.screen }, money)) return false;
+    if (!Object.values(Money.REWARDS).some((r) => r.id === rewardId)) return false;
+  }
+  ad = Money.createMockAd(Money.AD_SECONDS);
+  ad.rewardId = rewardId;
+  ui.adReward.textContent =
+    rewardId === 'slot' ? 'Ad slot · demo banner (no reward)' : `Reward: ${Money.REWARDS[rewardId].title} — ${Money.REWARDS[rewardId].text}`;
+  ui.adPanel.hidden = false;
+  updateAdPanel();
+  return true;
+}
+
+function updateAdPanel() {
+  if (!ad) return;
+  const ready = Money.canCloseAd(ad);
+  ui.adClose.disabled = !ready;
+  setText(ui.adClose, ready ? 'Close and claim' : `Close in ${Math.ceil(ad.remaining)}…`);
+}
+
+function closeAdPanel() {
+  if (!ad) return;
+  if (!Money.closeMockAd(ad)) return;
+  const id = ad.rewardId;
+  ad = null;
+  ui.adPanel.hidden = true;
+  if (id === 'bonus') {
+    Camp.addResources(progress, Money.REWARDS.bonus.grant);
+    saveProgress();
+    updateHub();
+  } else if (id === 'retry') {
+    if (reviveRun(session)) {
+      newBest = false;
+      pressing = false;
+      sound.start();
+    }
+  }
+  syncUi();
+}
+
+// ---------------------------------------------------------------- core input
 
 let pressing = false;
 
@@ -472,7 +880,7 @@ function tapAt(x, y) {
 
 ui.canvas.addEventListener('pointerdown', (ev) => {
   ev.preventDefault();
-  if (session.phase !== PHASE.PLAY) return;
+  if (session.phase !== PHASE.PLAY || viewState.trip || viewState.storeOpen || ad) return;
   pressing = true;
   try {
     ui.canvas.setPointerCapture(ev.pointerId);
@@ -503,6 +911,7 @@ function beginRun() {
   startRun(session);
   newBest = false;
   pressing = false;
+  runGranted = { wood: 0, food: 0, medicine: 0 };
   pwa.hideInstallHint(); // the hint shows once; starting a run counts as seen
   sound.start();
 }
@@ -515,6 +924,12 @@ ui.startBtn.addEventListener('click', (ev) => {
 ui.againBtn.addEventListener('click', (ev) => {
   ev.currentTarget.blur();
   beginRun();
+});
+
+ui.toHubBtn.addEventListener('click', (ev) => {
+  ev.currentTarget.blur();
+  returnToTitle(session);
+  updateHub();
 });
 
 ui.swapBtn.addEventListener('click', (ev) => {
@@ -530,8 +945,204 @@ ui.soundBtn.addEventListener('click', (ev) => {
   if (on) sound.start();
 });
 
+// hub, store and ad buttons
+ui.tripBtn.addEventListener('click', (ev) => {
+  ev.currentTarget.blur();
+  startTrip();
+});
+ui.storeBtn.addEventListener('click', (ev) => {
+  ev.currentTarget.blur();
+  openStore();
+});
+ui.bonusAdBtn.addEventListener('click', (ev) => {
+  ev.currentTarget.blur();
+  openMockAd('bonus');
+});
+ui.retryAdBtn.addEventListener('click', (ev) => {
+  ev.currentTarget.blur();
+  openMockAd('retry');
+});
+ui.adSlotOver.addEventListener('click', () => openMockAd('slot'));
+ui.adSlotTrip.addEventListener('click', () => openMockAd('slot'));
+ui.tripAdBtn.addEventListener('click', (ev) => {
+  ev.currentTarget.blur();
+  openMockAd('bonus');
+});
+ui.storeClose.addEventListener('click', (ev) => {
+  ev.currentTarget.blur();
+  closeStore();
+});
+ui.adClose.addEventListener('click', (ev) => {
+  ev.currentTarget.blur();
+  closeAdPanel();
+});
+
+// ---------------------------------------------------------------- snow road trip
+
+const pad = { left: 0, right: 0, steer: 0, boost: false, brake: false };
+const keysDown = new Set();
+const pointers = new Map();
+
+function updatePadSteer() {
+  pad.steer = clamp(pad.left + pad.right, -1, 1);
+}
+
+function startTrip() {
+  pwa.hideInstallHint();
+  cache.tripShown = false;
+  cache.warmAt = 0;
+  pointers.clear();
+  pad.left = 0;
+  pad.right = 0;
+  pad.steer = 0;
+  pad.boost = false;
+  pad.brake = false;
+  keysDown.clear();
+  viewState.storeOpen = false;
+  ui.storeScreen.hidden = true;
+  viewState.trip = Trip.createTrip({
+    cargoSlots: Camp.cargoSlots(progress),
+    survivorSlots: Camp.survivorSlots(progress),
+    warmFactor: Camp.warmFactor(progress),
+  });
+  ui.tripResult.hidden = true;
+  ui.tripScreen.hidden = false;
+  fitRoad();
+  syncTripHud();
+  syncAdUi();
+  sound.start();
+}
+
+function leaveTrip() {
+  viewState.trip = null;
+  ui.tripResult.hidden = true;
+  ui.tripScreen.hidden = true;
+  keysDown.clear();
+  pointers.clear();
+  pad.steer = 0;
+  pad.boost = false;
+  pad.brake = false;
+  updateHub();
+  syncAdUi();
+}
+
+function finishTrip(trip) {
+  cache.tripShown = true;
+  const r = trip.result;
+  const rescued = r.outcome === 'rescue';
+  if (rescued) {
+    Camp.addResources(progress, r.reward);
+    Camp.awardRescue(progress, r.survivorsRescued);
+    saveProgress();
+    updateHub();
+  }
+  const summary = Money.buildRunSummary({ kind: 'trip', score: r.score, rescued: r.survivorsRescued, reward: r.reward, state: money });
+  setText(ui.tripResultIcon, rescued ? '🏕️' : '🥶');
+  setText(ui.tripResultTitle, Trip.resultTitle(r));
+  setText(ui.tripResultScore, String(r.score));
+  const crates = Trip.totalCargo(r.cargo);
+  setText(
+    ui.tripResultDetail,
+    `${r.survivorsRescued}/${r.survivorsTotal} rescued · ${crates} crates delivered · ${r.elapsed} s` +
+      (r.survivorsFrozen ? ` · ${r.survivorsFrozen} froze` : '') +
+      (r.hits ? ` · ${r.hits} bumps` : ''),
+  );
+  setText(ui.tripResultReward, rescued ? `🎁 Hauled: ${Camp.rewardText(r.reward)}` : '🎁 No supplies this time');
+  setText(ui.tripResultPurchases, summary.purchaseText);
+  ui.tripResult.hidden = false;
+  syncAdUi();
+}
+
+function tripInput() {
+  const keys = Trip.inputFromKeys(keysDown);
+  return {
+    steer: clamp(pad.steer + keys.steer, -1, 1),
+    boost: pad.boost || keys.boost,
+    brake: pad.brake || keys.brake,
+  };
+}
+
+ui.tripExit.addEventListener('click', (ev) => {
+  ev.currentTarget.blur();
+  leaveTrip();
+});
+ui.tripAgainBtn.addEventListener('click', (ev) => {
+  ev.currentTarget.blur();
+  startTrip();
+});
+ui.tripHubBtn.addEventListener('click', (ev) => {
+  ev.currentTarget.blur();
+  leaveTrip();
+});
+
+// one-thumb steering: hold the left or right half of the road canvas
+function roadSteer(ev) {
+  const rect = ui.road.getBoundingClientRect();
+  return ev.clientX < rect.left + rect.width / 2 ? -1 : 1;
+}
+
+ui.road.addEventListener('pointerdown', (ev) => {
+  ev.preventDefault();
+  if (!viewState.trip || viewState.trip.phase === 'done') return;
+  try {
+    ui.road.setPointerCapture(ev.pointerId);
+  } catch {
+    /* pointer capture is optional */
+  }
+  pointers.set(ev.pointerId, roadSteer(ev));
+  pad.left = [...pointers.values()].includes(-1) ? -1 : 0;
+  pad.right = [...pointers.values()].includes(1) ? 1 : 0;
+  updatePadSteer();
+});
+ui.road.addEventListener('pointermove', (ev) => {
+  if (!pointers.has(ev.pointerId)) return;
+  pointers.set(ev.pointerId, roadSteer(ev));
+  pad.left = [...pointers.values()].includes(-1) ? -1 : 0;
+  pad.right = [...pointers.values()].includes(1) ? 1 : 0;
+  updatePadSteer();
+});
+const endPointer = (ev) => {
+  if (!pointers.delete(ev.pointerId)) return;
+  pad.left = [...pointers.values()].includes(-1) ? -1 : 0;
+  pad.right = [...pointers.values()].includes(1) ? 1 : 0;
+  updatePadSteer();
+};
+ui.road.addEventListener('pointerup', endPointer);
+ui.road.addEventListener('pointercancel', endPointer);
+ui.road.addEventListener('contextmenu', (ev) => ev.preventDefault());
+
+// boost and brake pedals: hold them
+function holdPedal(el, key) {
+  const down = (ev) => {
+    ev.preventDefault();
+    pad[key] = true;
+  };
+  const up = () => {
+    pad[key] = false;
+  };
+  el.addEventListener('pointerdown', down);
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+  el.addEventListener('pointerleave', up);
+  el.addEventListener('contextmenu', (ev) => ev.preventDefault());
+}
+holdPedal(ui.tripBoost, 'boost');
+holdPedal(ui.tripBrake, 'brake');
+
+// ---------------------------------------------------------------- keyboard
+
+const TRIP_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'a', 'd', 'w', 's', 'A', 'D', 'W', 'S']);
+
 window.addEventListener('keydown', (ev) => {
+  if (viewState.trip && viewState.trip.phase !== 'done') {
+    if (TRIP_KEYS.has(ev.key)) {
+      ev.preventDefault();
+      keysDown.add(ev.key);
+    }
+    return;
+  }
   if (ev.repeat) return;
+  if (viewState.storeOpen || ad) return; // the overlays handle their own buttons
   if (ev.target instanceof HTMLButtonElement) return; // let focused buttons handle Enter/Space
   const s = session;
   if (ev.key === 'Enter' || ev.key === ' ') {
@@ -543,6 +1154,18 @@ window.addEventListener('keydown', (ev) => {
       skipRound(s);
     }
   }
+});
+
+window.addEventListener('keyup', (ev) => {
+  keysDown.delete(ev.key);
+});
+
+window.addEventListener('blur', () => {
+  keysDown.clear();
+  pad.boost = false;
+  pad.brake = false;
+  pointers.clear();
+  pad.steer = 0;
 });
 
 // ---------------------------------------------------------------- main loop
@@ -559,7 +1182,25 @@ function frame(now) {
   updateSnow(dt, view.time);
   updateFx(dt);
 
-  render(ctx, view);
+  if (!viewState.trip) {
+    render(ctx, view);
+  } else {
+    const trip = viewState.trip;
+    if (trip.phase !== 'done') {
+      Trip.updateTrip(trip, dt, tripInput());
+      drainTripFx(trip);
+    } else if (!cache.tripShown) {
+      finishTrip(trip);
+    }
+    renderTrip(roadCtx, trip, view.time, Money.cosmetics(money).vehicle);
+    syncTripHud();
+  }
+
+  if (ad) {
+    Money.tickMockAd(ad, dt);
+    updateAdPanel();
+  }
+
   syncUi();
 
   requestAnimationFrame(frame);
@@ -568,12 +1209,30 @@ function frame(now) {
 document.addEventListener('visibilitychange', () => {
   last = performance.now();
   pressing = false;
+  if (document.hidden) {
+    keysDown.clear();
+    pad.boost = false;
+    pad.brake = false;
+    pointers.clear();
+    pad.steer = 0;
+  }
 });
 
 // Small handle for debugging and automated checks in the browser console.
-window.__frostfire = { session, view, store };
+window.__frostfire = {
+  session,
+  view,
+  store,
+  state: viewState,
+  money,
+  progress,
+  api: { startTrip, leaveTrip, openStore, closeStore, openMockAd, closeAdPanel, updateHub, currentAdView },
+};
 
+applyCosmetics();
 updateSoundBtn();
+updateHub();
 fitCanvas();
+fitRoad();
 syncUi();
 requestAnimationFrame(frame);
