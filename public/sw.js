@@ -8,8 +8,8 @@
 // A new worker installs in the background and waits. The page shows "Update ready".
 // The waiting worker takes over on the next launch (or when the player taps the note).
 
-const VERSION = '1.1.0';
-const BUILD = '67172ff7a2';
+const VERSION = '1.2.0';
+const BUILD = '9258bcb727';
 const CACHE = `frostfire-shell-${VERSION}-${BUILD}`;
 
 // Every file of the game shell, relative to the site root (public/). sw.js itself is not listed.
@@ -23,13 +23,17 @@ const ASSETS = [
   './index.html',
   './manifest.webmanifest',
   './src/audio.js',
+  './src/camp.js',
+  './src/expedition.js',
   './src/main.js',
   './src/minigames.js',
+  './src/monetize.js',
   './src/pwa.js',
   './src/render.js',
   './src/rules.js',
   './src/session.js',
   './src/storage.js',
+  './src/trip-render.js',
   './src/version.js',
   './styles.css',
 ];
