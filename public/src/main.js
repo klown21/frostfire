@@ -7,6 +7,8 @@ import { PHASE, createSession, skipRound, startRun, tap, update } from './sessio
 import { createStore } from './storage.js';
 import { createSound } from './audio.js';
 import { render } from './render.js';
+import { APP_VERSION } from './version.js';
+import { initPwa, versionLabel } from './pwa.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -46,6 +48,7 @@ const ui = {
   swapBtn: $('swap-btn'),
   swapCount: $('swap-count'),
   taskLabel: $('task-label'),
+  version: $('version-label'),
 };
 
 const TASK_INFO = {
@@ -67,6 +70,10 @@ function safeStorage() {
 const store = createStore(safeStorage());
 const sound = createSound();
 sound.setEnabled(store.sound());
+
+// Home Screen hint, service worker and the version label ("v1.1.0 · App" or "v1.1.0 · Browser").
+const pwa = initPwa({ store });
+ui.version.textContent = versionLabel(APP_VERSION, pwa.mode);
 
 let best = store.best();
 let newBest = false;
@@ -111,6 +118,7 @@ if (typeof ResizeObserver !== 'undefined') {
 }
 window.addEventListener('resize', fitCanvas);
 window.addEventListener('orientationchange', () => setTimeout(fitCanvas, 120));
+if (window.visualViewport) window.visualViewport.addEventListener('resize', fitCanvas);
 
 // ---------------------------------------------------------------- effects
 
@@ -495,6 +503,7 @@ function beginRun() {
   startRun(session);
   newBest = false;
   pressing = false;
+  pwa.hideInstallHint(); // the hint shows once; starting a run counts as seen
   sound.start();
 }
 
