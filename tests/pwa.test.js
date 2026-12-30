@@ -228,7 +228,7 @@ test('the service worker precaches every file of the game shell', () => {
 
 test('the service worker version and build fingerprint match the game files', () => {
   assert.equal(swConst('VERSION'), APP_VERSION, 'sw.js VERSION equals APP_VERSION in version.js');
-  assert.equal(APP_VERSION, '2.1.0');
+  assert.equal(APP_VERSION, '2.2.0');
   const build = swConst('BUILD');
   assert.match(build, /^[0-9a-f]{10}$/, 'BUILD is a 10-character fingerprint (run npm run stamp)');
   assert.equal(build, fingerprintPublic(), 'BUILD matches the current files: run npm run stamp after a change');
@@ -352,9 +352,9 @@ test('the Home Screen hint shows once, on iPhone Safari, only outside the app', 
 });
 
 test('the version label says the version and the mode', () => {
-  assert.equal(versionLabel('2.1.0', 'app'), 'v2.1.0 · App');
-  assert.equal(versionLabel('2.1.0', 'browser'), 'v2.1.0 · Browser');
-  assert.equal(versionLabel(APP_VERSION, 'browser'), 'v2.1.0 · Browser');
+  assert.equal(versionLabel('2.2.0', 'app'), 'v2.2.0 · App');
+  assert.equal(versionLabel('2.2.0', 'browser'), 'v2.2.0 · Browser');
+  assert.equal(versionLabel(APP_VERSION, 'browser'), 'v2.2.0 · Browser');
 });
 
 test('the shell opens straight into the 3D snow camp and keeps the rescue slice, hub, store and mock ads behind it', () => {
@@ -409,6 +409,14 @@ test('the shell opens straight into the 3D snow camp and keeps the rescue slice,
   assert.match(shell, /cmd = \{ type: 'tile', index: tile\.i \}/);
   assert.match(scene, /camp\.hero/);
   assert.equal(/startWorkers: 0,/.test(read('src/isocamp.js')), true, 'no free helpers at the start');
+  // v2.2: coin upgrades automate the work step by step (auto-deliver, auto-chop, tender, haul, foreman)
+  assert.match(read('src/isocamp.js'), /autoDeliverCost: 25,/);
+  assert.match(read('src/isocamp.js'), /autoChopCost: 35,/);
+  assert.match(read('src/isocamp.js'), /haulCost: 55,/);
+  assert.match(read('src/isocamp.js'), /foremanCost: 95,/);
+  assert.match(shell, /padCost\(camp, id\) == null\) continue/);
+  assert.match(scene, /camp\.pile/);
+  assert.match(shell, /zoom: 0\.7/, 'the camp opens with a wider view');
   // the renderer only draws; the rules stay in rescue.js and isocamp.js
   const renderer = read('src/rescue-render.js');
   assert.equal(/updateRescue|createRescue\(|retryRescue/.test(renderer), false, 'the renderer changes no game state');
