@@ -53,10 +53,11 @@
           <h1>FROSTFIRE</h1>
           <p class="tagline">Keep the camp alive until dawn.</p>
           <p class="hint-line">Tap fast. Feed the fire. Save your friends.</p>
-          <button id="start-btn" class="btn primary" type="button">Start night 1</button>
+          <button id="resume-btn" class="btn primary" type="button">▶ Resume rescue</button>
+          <button id="start-btn" class="btn-soft hub-btn" type="button">🏕️ Start camp emergency (night 1)</button>
           <div class="hub-row">
-            <button id="trip-btn" class="btn-soft" type="button">❄️ Snow road trip</button>
             <button id="store-btn" class="btn-soft" type="button">🛒 Store <span class="demo-tag">demo</span></button>
+            <button id="trip-btn" class="btn-soft" type="button">❄️ Snow road trip</button>
           </div>
           <div id="res-row" class="res-row" aria-label="Camp supplies"></div>
           <div id="upgrades" class="upgrades" aria-label="Camp upgrades"></div>
@@ -107,11 +108,40 @@
       <div class="foot-info">
         <div id="task-label" class="task-label"></div>
         <div class="foot-meta">
-          <span id="version-label" class="version-label">v1.2.0</span>
+          <span id="version-label" class="version-label">v1.3.0</span>
           <span class="kbd-hint">Enter: start · Space: swap</span>
         </div>
       </div>
     </footer>
+
+    <!-- Rescue slice (default screen): one snow map, plow trail, people, crates, camp and heater. -->
+    <section id="rescue-screen" class="rescue-screen" aria-label="Snow rescue" hidden>
+      <canvas id="rescue-canvas" aria-label="Snow rescue map"></canvas>
+      <div class="rescue-hud">
+        <div class="rescue-top">
+          <div class="chip"><span>Storm</span><b id="rescue-timer">150</b></div>
+          <div class="chip"><span>Safe</span><b id="rescue-safe">0/6</b></div>
+          <div class="chip"><span>Crates</span><b id="rescue-crates">0/3</b></div>
+          <button id="rescue-menu" class="icon-btn rescue-btn" type="button" aria-label="Camp menu">☰</button>
+        </div>
+        <div id="rescue-heater" class="rescue-heater">🔥 Heater: 0/3 crates delivered</div>
+      </div>
+      <div id="rescue-hint" class="rescue-hint">Tap or drag to drive · Drive close to people and crates · Return to camp to unload</div>
+      <div id="rescue-result" class="overlay" data-mode="full" hidden>
+        <section class="panel" id="panel-rescue-result">
+          <div class="logo" id="rescue-result-icon" aria-hidden="true">🏕️</div>
+          <h2 id="rescue-result-title">All six are safe!</h2>
+          <p class="score-line"><b id="rescue-result-score">0</b> <span>rescue points</span></p>
+          <p id="rescue-result-detail" class="small">0/6 rescued · 0 crates · no heater</p>
+          <p id="rescue-result-reward" class="reward-line">🎁 No supplies this time</p>
+          <p id="rescue-result-purchases" class="small demo-note">Demo purchases: none</p>
+          <button id="rescue-ad-btn" class="btn-ad" type="button" hidden>🎁 Watch a demo ad: +45 s extra attempt</button>
+          <button id="rescue-again-btn" class="btn primary" type="button">New rescue</button>
+          <button id="ad-slot-rescue" class="ad-slot" type="button" hidden><span class="ad-slot-tag">Ad slot · demo</span>Mock banner: pretend sponsor, no network</button>
+          <button id="rescue-menu-btn" class="btn-soft" type="button">☰ Camp menu: store, upgrades, emergency</button>
+        </section>
+      </div>
+    </section>
 
     <!-- Snow road trip (expedition prototype): one thumb steers, cargo slows the vehicle -->
     <section id="trip-screen" class="trip-screen" aria-label="Snow road trip" hidden>
@@ -152,7 +182,7 @@
           <button id="trip-ad-btn" class="btn-ad" type="button" hidden>🎁 Watch a demo ad: bonus supplies</button>
           <button id="trip-again-btn" class="btn primary" type="button">Drive again</button>
           <button id="ad-slot-trip" class="ad-slot" type="button" hidden><span class="ad-slot-tag">Ad slot · demo</span>Mock banner: pretend sponsor, no network</button>
-          <button id="trip-hub-btn" class="btn-soft" type="button">← Back to camp</button>
+          <button id="trip-hub-btn" class="btn-soft" type="button">← Back to camp menu</button>
         </section>
       </div>
     </section>
